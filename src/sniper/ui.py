@@ -1,14 +1,10 @@
-"""Tk App window: theme palette, fonts, tooltips, hover buttons, DPI
-awareness, the window/tray wiring, the "Compatibility mode" switch and the
-opt-in "Remember settings" row.
-The platform flag, icon path, proxy server, tray icon, session-end watcher,
-friendly formatter and the user settings (defaults, limits and their registry
-store) come from their dedicated modules.
+"""Cross-platform Tk desktop interface for the SNIper local proxy.
 
-Every way out restores the system proxy: closing the window always calls
-stop(), an accept loop that failed safe flips the UI to "Stopped", and the
-session-end watcher covers Windows sign-out and shutdown. The activity log is
-capped so a SNIper left in the tray for days stays responsive.
+The shared window selects the platform's proxy adapter and settings store.
+Windows adds tray, compatibility-mode, and shutdown handling; Linux uses the
+current user's GNOME proxy settings and saves its preferences automatically.
+Closing the window stops the proxy, while startup recovery handles an
+interrupted session. The activity log is capped for long-running sessions.
 """
 from __future__ import annotations
 

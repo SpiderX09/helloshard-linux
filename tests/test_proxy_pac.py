@@ -43,7 +43,7 @@ def remote(monkeypatch):
     """Recorder for connect_remote: every call is a proxied request."""
     calls = []
 
-    def refuse(host, port, use_doh, log_q):
+    def refuse(host, port, use_doh, log_q, doh_url=None):
         calls.append((host, port))
         raise ConnectionRefusedError("refused by the test")
 

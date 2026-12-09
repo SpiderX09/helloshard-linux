@@ -1,6 +1,6 @@
-"""Top-level bootstrap: the session-local single-instance guard, the shutdown
-priority, and main(). The window (sniper.ui, and with it tkinter) is imported
-only inside main(), so this module imports on a host without tkinter.
+"""Top-level bootstrap: single-instance guards, shutdown priority, and main().
+The window (sniper.ui, and with it tkinter) is imported only inside main(), so
+this module imports on a host without tkinter.
 """
 from __future__ import annotations
 

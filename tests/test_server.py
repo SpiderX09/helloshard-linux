@@ -174,10 +174,22 @@ def wp(monkeypatch):
 
 @pytest.fixture
 def srv(wp, monkeypatch):
+    # These tests exercise the shared server's guarded Windows lifecycle using
+    # the fake proxy backend. Emulate its platform flags on Linux so the
+    # guardian paths and Windows-specific log strings are covered without
+    # invoking Win32 APIs.
+    monkeypatch.setattr(server_mod, "IS_WINDOWS", True)
+    monkeypatch.setattr(server_mod, "IS_LINUX", False)
+    monkeypatch.setattr(server_mod, "_PROXY_LABEL", "Windows proxy")
+    monkeypatch.setattr(server_mod, "_MSG_STOPPED", STOPPED_LINE[1])
+    monkeypatch.setattr(server_mod, "UnrecordableProxyValue", UnrecordableProxyValue)
+    if not hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        monkeypatch.setattr(socket, "SO_EXCLUSIVEADDRUSE", socket.SO_REUSEADDR,
+                            raising=False)
     handled = []
     serves = []
 
-    def fake_handle_client(client, use_doh, frag, log_q, serve=None):
+    def fake_handle_client(client, use_doh, frag, log_q, serve=None, doh_url=None):
         handled.append(client)
         serves.append(serve)
         if s.gate is not None:  # lets a test keep its handlers busy

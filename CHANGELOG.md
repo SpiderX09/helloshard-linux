@@ -4,10 +4,13 @@ This file records changes to the Linux port. It does not repeat the upstream
 Windows application's release notes. See the [upstream SNIper project](https://github.com/Reuzola/SNIper)
 for its history.
 
-## Unreleased
+## 1.2.1+linux6 — 2026-12-09
 
 - Prevent concurrent Linux app instances from competing over GNOME proxy
   settings.
+- Ensure a failed Start closes and joins its listener before returning.
+- Update stale platform-specific documentation and align the regression suite
+  with the current Linux package and shared server behavior.
 
 ## 1.2.1+linux5 — 2026-12-09
 

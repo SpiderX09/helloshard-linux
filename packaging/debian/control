@@ -1,5 +1,5 @@
 Package: sniper-linux
-Version: 1.2.1+linux5
+Version: 1.2.1+linux6
 Section: net
 Priority: optional
 Architecture: all

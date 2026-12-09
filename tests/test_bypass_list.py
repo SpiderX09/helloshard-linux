@@ -54,7 +54,10 @@ def urllib_(override, host):
     match = getattr(urllib.request, "_proxy_bypass_winreg_override", None)
     if match is None:
         pytest.skip("this Python has no separate bypass-list matcher")
-    return bool(match(host, override))
+    # This private helper uses os.path.normcase in fnmatch.fnmatch, which is
+    # case-insensitive on Windows but case-sensitive on Linux. Model its
+    # Windows behavior when running this cross-platform test here.
+    return bool(match(host.lower(), override.lower()))
 
 
 def requests_(override, host):

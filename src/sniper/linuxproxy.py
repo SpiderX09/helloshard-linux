@@ -5,8 +5,8 @@ applying SNIper's localhost proxy it records the exact values it will touch in
 XDG_STATE_HOME. Restore is footprint-aware: a key is put back only when it
 still contains the value SNIper applied, so a user's later edit is preserved.
 
-This first Linux slice supports GNOME sessions. It deliberately does not
-modify proxy settings at import time.
+The adapter supports GNOME sessions and deliberately does not modify proxy
+settings at import time.
 """
 from __future__ import annotations
 

@@ -1,21 +1,10 @@
-"""ProxyServer thread: the accept loop, concurrency cap, and start/stop that
-toggles the Windows system proxy.
+"""Proxy server thread and the platform-specific proxy-session lifecycle.
 
-A session runs in safe mode by default: the system proxy names a PAC script
-this server serves itself on its own port (see sniper.pac), next to a manual
-proxy on the same port for the apps that read nothing else (see
-sniper.winproxy). Compatibility mode points the system proxy at the port
-directly instead, as v1.1.7 did.
-
-Whatever ends a session, the system proxy is put back through the one restore
-mechanism, winproxy.proxy_restore(): Stop and window close call stop(), which
-always restores; an accept loop that dies on its own fails safe (closes the
-port, restores, tells the UI); and Windows sign-out / restart / shutdown is
-handled by session_ending(), which the session watcher calls synchronously
-before Windows terminates the process. For what no code in this process can
-catch (a Task Manager kill, a crash), every apply also starts a guardian, a
-separate process that restores the moment this one dies (sniper.guardian), and
-a thread here starts a new one if it ends before the session does.
+Safe mode serves the per-session PAC script on Windows. Linux points GNOME's
+current-user HTTP and HTTPS proxy settings at the local listener. Both modes
+share the accept loop, request handling, bounded connection count, and
+footprint-aware restoration. Windows additionally uses a separate recovery
+guardian; Linux recovers a saved baseline the next time the app starts.
 """
 from __future__ import annotations
 
@@ -249,8 +238,19 @@ class ProxyServer:
         close the port and put back whatever part of the system proxy was
         already applied, so a failed Start never leaves either behind."""
         self._stop.set()
+        thread = self._thread
+        # Closing a listening socket from another thread does not reliably
+        # interrupt accept() on Linux. Shutdown wakes the accept loop; joining
+        # it before returning ensures a failed Start never leaves its port
+        # briefly accepting connections or a daemon thread behind.
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         try: sock.close()
         except OSError: pass
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=3)
         self._sock = None
         self._thread = None
         with self._sys_lock:
