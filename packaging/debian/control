@@ -3,8 +3,9 @@ Version: 1.2.1+linux4
 Section: net
 Priority: optional
 Architecture: all
-Maintainer: Local package build <local-build@localhost>
+Maintainer: SpiderX09 <229535700+SpiderX09@users.noreply.github.com>
 Depends: python3, python3-tk, libglib2.0-bin
-Description: SNIper local proxy for Ubuntu GNOME
- Early Linux development package based on the SNIper Python proxy.
- Uses per-user GNOME proxy settings and restores them when stopped.
+Description: SNI-based filtering workaround proxy for Ubuntu GNOME
+ Personal Linux port of the SNIper Python proxy.
+ Applies the proxy to the current user's GNOME session and restores the
+ previous settings when stopped.
