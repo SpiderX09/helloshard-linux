@@ -17,7 +17,7 @@ The adapter does not require root or change system-wide files. Avoid using it in
 
 ## Install the Debian package
 
-Build the package from source as described below, then install the generated package:
+Download the `.deb` from the [latest GitHub release](https://github.com/SpiderX09/SNIper-Linux/releases/latest), then install it:
 
 ```sh
 sudo apt install ./dist/sniper-linux_1.2.1+linux4_all.deb
