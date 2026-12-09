@@ -4,6 +4,13 @@ This file records changes to the Linux port. It does not repeat the upstream
 Windows application's release notes. See the [upstream SNIper project](https://github.com/Reuzola/SNIper)
 for its history.
 
+## 1.2.1+linux7 — 2026-12-10
+
+- Remove Windows-only tray, session-watcher, crash-guardian, registry-proxy,
+  PAC, and diagnostic code from the Linux source and package.
+- Keep Linux proxy lifecycle behavior and add focused Linux server checks.
+- Simplify the launcher, UI, and package contents for the GNOME-only target.
+
 ## 1.2.1+linux6 — 2026-12-09
 
 - Prevent concurrent Linux app instances from competing over GNOME proxy

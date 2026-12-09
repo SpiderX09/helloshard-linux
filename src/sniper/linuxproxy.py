@@ -15,11 +15,10 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import secrets
 import subprocess
+import sys
 import tempfile
 
-from sniper.compat import IS_LINUX
 
 
 class UnrecordableProxyValue(ValueError):
@@ -45,7 +44,7 @@ _TOUCH = (
 
 
 def _ensure_gnome():
-    if not IS_LINUX:
+    if not sys.platform.startswith("linux"):
         raise RuntimeError("The GNOME proxy adapter is available on Linux only.")
     if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
         raise RuntimeError("No desktop D-Bus session was found; open SNIper from your Ubuntu desktop.")
@@ -175,7 +174,7 @@ def _restore_locked():
     return "restored" if changed else "kept"
 
 
-def proxy_enable(addr, pac_url=None, session_id=None, log_q=None):
+def proxy_enable(addr):
     """Apply a GNOME manual HTTP proxy after durably recording its baseline."""
     _ensure_gnome()
     with _state_lock():
@@ -198,11 +197,9 @@ def proxy_enable(addr, pac_url=None, session_id=None, log_q=None):
         except (OSError, subprocess.CalledProcessError) as exc:
             raise UnrecordableProxyValue(f"Could not read all current GNOME proxy settings: {exc}") from exc
         old_mode = original[f"{_ROOT}|mode"]
-        old_pac = original[f"{_ROOT}|autoconfig-url"]
-        session_id = session_id or secrets.token_hex(8)
+        old_autoconfig = original[f"{_ROOT}|autoconfig-url"]
         _write_baseline({
             "version": _VERSION,
-            "session_id": session_id,
             "original": original,
             "applied": applied,
         })
@@ -215,18 +212,17 @@ def proxy_enable(addr, pac_url=None, session_id=None, log_q=None):
             except Exception:
                 pass
             raise RuntimeError(f"Could not apply the GNOME desktop proxy: {exc}") from exc
-        return old_pac[1:-1] if old_mode == "'auto'" and len(old_pac) >= 2 else None
+        return (old_autoconfig[1:-1]
+                if old_mode == "'auto'" and len(old_autoconfig) >= 2 else None)
 
 
-def proxy_restore(session_id=None, _launch=False):
+def proxy_restore():
     """Restore our original values, preserving any keys changed by the user."""
     _ensure_gnome()
     with _state_lock():
         data = _read_baseline()
         if data is None:
             return "already"
-        if session_id and data.get("session_id") != session_id:
-            return "not-ours"
         return _restore_locked()
 
 
@@ -237,15 +233,3 @@ def recover_orphaned_proxy():
         if _read_baseline() is None:
             return None
         return _restore_locked()
-
-
-def current_session_id():
-    try:
-        data = _read_baseline()
-    except RuntimeError:
-        return None
-    return data.get("session_id") if data else None
-
-
-def _proxy_gpo_locked():
-    return False

@@ -1,32 +1,17 @@
 """Per-connection handling: connect to the remote, fragment the ClientHello,
 relay bytes, and parse the HTTP/CONNECT request line.
 
-Requests addressed to SNIper itself are answered here and never proxied. An
-origin-form request (the URL is a bare path) is one made TO SNIper, not
-through it: the safe-mode PAC script is served from its one-off path and
-anything else gets a 404. A proxy request aimed back at SNIper's own port is
-refused with 508 instead of connecting SNIper to itself.
-
-The proxying logic is unchanged from the original embedded proxy core; only
-the platform flag and shared constants now come from sniper.compat /
-sniper.config, and name resolution from sniper.dns.
+Requests addressed to SNIper itself are answered here and never proxied. A
+proxy request aimed back at SNIper's own port is refused with 508 instead of
+connecting SNIper to itself.
 """
 from __future__ import annotations
 
 import socket
 import threading
-from collections import namedtuple
 
-from sniper.compat import IS_WINDOWS
 from sniper.config import BUFFER, CONNECT_TIMEOUT, _HOP_BY_HOP
 from sniper.dns import resolve_doh
-from sniper.pac import PAC_CONTENT_TYPE
-
-# What one session serves besides proxying: the port it listens on (for the
-# self-loop guard) and, in safe mode, the PAC script's one-off path and its
-# body as ASCII bytes. pac_path is None in Compatibility mode, where every
-# request to SNIper itself gets a 404.
-ServeConfig = namedtuple("ServeConfig", "listen_port pac_path pac_body")
 
 # Target names that reach SNIper's own listening socket on 127.0.0.1.
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
@@ -50,14 +35,6 @@ def _enable_keepalive(sock):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
     except OSError:
         return
-    # Windows waits 2 hours before the first probe by default; shorten that
-    # so a dead connection is reaped in ~1-2 minutes. SIO_KEEPALIVE_VALS
-    # takes (onoff, idle_ms, interval_ms).
-    if IS_WINDOWS:
-        try:
-            sock.ioctl(socket.SIO_KEEPALIVE_VALS, (1, 60_000, 10_000))
-        except (OSError, AttributeError, ValueError):
-            pass
 
 
 def connect_remote(host, port, use_doh, log_q, doh_url=None):
@@ -218,10 +195,8 @@ def handle_http(client, method, url, headers, use_doh, log_q, doh_url=None):
         except Exception as e:
             # Surface an unreachable/unresolvable target as a defined 502,
             # exactly as the CONNECT path does — never a silent client drop.
-            # A connectivity probe (Windows NCSI) made through the proxy then
-            # reaches the same verdict a direct connection would: on an
-            # IPv4-only host an IPv6-only target fails cleanly here instead of
-            # collapsing the machine's connectivity state to "offline".
+            # An IPv6-only target on an IPv4-only host fails cleanly here,
+            # rather than collapsing the machine's connectivity state.
             log_q.put(("ERROR", f"Could not connect to {host}:{port} -> {e}"))
             try: client.sendall(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
             except OSError: pass
@@ -238,32 +213,11 @@ def handle_http(client, method, url, headers, use_doh, log_q, doh_url=None):
             except OSError: pass
 
 
-def _serve_local(client, method, url, serve, log_q):
-    """Answer an origin-form request, one made to SNIper itself: the PAC
-    script for GET/HEAD on this session's script path (the query string is
-    ignored), 404 for anything else. Logged at DEBUG only, so a client
-    fetching the script never shows up as a connection in the friendly log."""
-    path = url.split("?", 1)[0]
-    pac_path = serve.pac_path if serve is not None else None
-    if pac_path is not None and path == pac_path and method in ("GET", "HEAD"):
-        body = serve.pac_body
-        head = ("HTTP/1.1 200 OK\r\n"
-                f"Content-Type: {PAC_CONTENT_TYPE}\r\n"
-                f"Content-Length: {len(body)}\r\n"
-                "Cache-Control: no-store, max-age=0\r\n"
-                "Connection: close\r\n\r\n").encode("ascii")
-        client.sendall(head + body if method == "GET" else head)
-        log_q.put(("DEBUG", f"PAC script served ({method})"))
-    else:
-        client.sendall(_NOT_FOUND)
-        log_q.put(("DEBUG", f"Not found: {method} {url[:80]}"))
-
-
-def _is_own_port(host, port, serve):
+def _is_own_port(host, port, listen_port):
     """True if host:port is SNIper's own listening socket. Proxying such a
     request would only connect SNIper to itself, eating a connection slot
     per hop. Other loopback ports are proxied as usual."""
-    return (serve is not None and port == serve.listen_port
+    return (listen_port is not None and port == listen_port
             and host.lower() in _LOOPBACK_HOSTS)
 
 
@@ -273,9 +227,8 @@ def _refuse_loop(client, log_q):
     except OSError: pass
 
 
-def handle_client(client, use_doh, frag, log_q, serve=None, doh_url=None):
-    """Serve one client connection. serve is the session's ServeConfig; with
-    None nothing is served locally and no port counts as SNIper's own."""
+def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None):
+    """Serve one client connection and refuse loops back to our own port."""
     try:
         raw = b""
         while b"\r\n\r\n" not in raw:
@@ -292,13 +245,14 @@ def handle_client(client, use_doh, frag, log_q, serve=None, doh_url=None):
         if url.startswith("/"):
             # Origin-form: a request to SNIper, never one to proxy. (Passed
             # on, it would try to resolve an empty host.)
-            _serve_local(client, method, url, serve, log_q)
+            try: client.sendall(_NOT_FOUND)
+            except OSError: pass
         elif method.upper() == "CONNECT":
             parsed = _split_host_port(url, 443)
             if parsed is None:
                 return
             host, port = parsed
-            if _is_own_port(host, port, serve):
+            if _is_own_port(host, port, listen_port):
                 _refuse_loop(client, log_q)
                 return
             log_q.put(("INFO", f"CONNECT  {host}:{port}"))
@@ -306,7 +260,7 @@ def handle_client(client, use_doh, frag, log_q, serve=None, doh_url=None):
                            doh_url=doh_url)
         else:
             target = _http_target(url)
-            if target is not None and _is_own_port(target[0], target[1], serve):
+            if target is not None and _is_own_port(target[0], target[1], listen_port):
                 _refuse_loop(client, log_q)
                 return
             log_q.put(("INFO", f"{method}  {url[:80]}"))

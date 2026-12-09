@@ -35,7 +35,7 @@ def load_linux_settings():
 def save_linux_settings(settings):
     """Save valid values atomically with user-only file permissions.
 
-    Invalid fields keep their last valid values, just as they do on Windows.
+    Invalid fields keep their last valid saved values.
     """
     values = load_linux_settings() or default_settings()
     for name in values:

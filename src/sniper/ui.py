@@ -1,11 +1,4 @@
-"""Cross-platform Tk desktop interface for the SNIper local proxy.
-
-The shared window selects the platform's proxy adapter and settings store.
-Windows adds tray, compatibility-mode, and shutdown handling; Linux uses the
-current user's GNOME proxy settings and saves its preferences automatically.
-Closing the window stops the proxy, while startup recovery handles an
-interrupted session. The activity log is capped for long-running sessions.
-"""
+"""Tk desktop interface for the SNIper GNOME proxy."""
 from __future__ import annotations
 
 import tkinter as tk
@@ -13,65 +6,18 @@ from tkinter import ttk, scrolledtext
 import threading
 import time
 import queue
-import ctypes
 import atexit
 
-from sniper.compat import IS_LINUX, IS_WINDOWS
-from sniper.resources import ICON_PATH, ICON_PNG_PATH
+from sniper.resources import ICON_PNG_PATH
 from sniper.server import ProxyServer
-from sniper.sessionwatch import SessionEndWatcher
-from sniper.tray import TrayIcon
-if IS_WINDOWS:
-    from sniper.winproxy import UnrecordableProxyValue
-elif IS_LINUX:
-    from sniper.linuxproxy import UnrecordableProxyValue
-else:
-    class UnrecordableProxyValue(RuntimeError):
-        pass
+from sniper.linuxproxy import UnrecordableProxyValue
 from sniper.logformat import friendly_format
 from sniper.settings import (
     PORT_MIN, PORT_MAX, FRAGMENT_MIN, FRAGMENT_MAX,
-    default_settings, load_settings, save_settings, clear_settings,
+    default_settings,
 )
-if IS_LINUX:
-    from sniper.linuxprefs import load_custom_doh_url, save_custom_doh_url
-    from sniper.linuxsettings import load_linux_settings, save_linux_settings
-
-# shell32 handle for the taskbar-identity call below. The matching argtypes
-# are bound once in sniper.tray (imported above); this is the same cached
-# WinDLL, so the binding carries over.
-if IS_WINDOWS:
-    _shell32 = ctypes.windll.shell32
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-#  High-DPI awareness — must run BEFORE any Tk window is created.
-# ─────────────────────────────────────────────────────────────────────────────
-def _enable_high_dpi():
-    if not IS_WINDOWS:
-        return
-    try:
-        # Per-Monitor v2 (Win10 1703+). Best result on modern systems.
-        ctypes.windll.user32.SetProcessDpiAwarenessContext(
-            ctypes.c_void_p(-4)
-        )
-        return
-    except (AttributeError, OSError):
-        pass
-    try:
-        # Per-Monitor v1 (Win 8.1+).
-        ctypes.windll.shcore.SetProcessDpiAwareness(2)
-        return
-    except (AttributeError, OSError):
-        pass
-    try:
-        # System DPI aware (Vista+).
-        ctypes.windll.user32.SetProcessDPIAware()
-    except (AttributeError, OSError):
-        pass
-
-
-_enable_high_dpi()
+from sniper.linuxprefs import load_custom_doh_url, save_custom_doh_url
+from sniper.linuxsettings import load_linux_settings, save_linux_settings
 
 
 # Refined dark palette — slightly cooler base, more contrast between layers.
@@ -94,43 +40,18 @@ C = {
     "entry_bg":   "#0b0e13",
 }
 
-FONT_UI    = ("Segoe UI", 10)
-FONT_UI_B  = ("Segoe UI", 10, "bold")
-FONT_TITLE = ("Segoe UI Semibold", 14)
-FONT_SUB   = ("Segoe UI", 9)
-FONT_TINY  = ("Segoe UI", 8)
-# Monospaced font for the log panel. Cascadia Mono ships in-box only on
-# Windows 11 (and on Windows 10 only when Windows Terminal was installed),
-# so the real family is resolved at runtime by _resolve_mono_font() once a
-# Tk root exists — see App.__init__. These values are placeholders.
-FONT_MONO  = ("Cascadia Mono", 9)
-FONT_LOG   = ("Cascadia Mono", 9)
+FONT_UI    = ("Ubuntu", 10)
+FONT_UI_B  = ("Ubuntu", 10, "bold")
+FONT_TITLE = ("Ubuntu", 14, "bold")
+FONT_SUB   = ("Ubuntu", 9)
+FONT_TINY  = ("Ubuntu", 8)
+FONT_MONO  = ("monospace", 9)
+FONT_LOG   = ("monospace", 9)
 
-# Activity log limits. A SNIper left running in the tray for days must stay
-# responsive: one poll handles at most this many queued messages (the rest
+# Activity log limits. SNIper must stay responsive during long sessions. One poll handles at most this many queued messages (the rest
 # wait for the next tick), and the panel keeps only the newest lines.
 _LOG_DRAIN_PER_TICK = 500
 _LOG_MAX_LINES      = 2000
-
-
-def _resolve_mono_font():
-    """Return the best monospaced family Tk can actually render.
-
-    When a named family is missing Tk silently substitutes a proportional
-    default, which looks wrong for a log panel. Checking the family list
-    lets us fall back deliberately: Consolas (Vista+), then Lucida Console,
-    then Courier New (universal). Needs an existing Tk root, so this runs
-    from App.__init__, not at import time.
-    """
-    import tkinter.font as tkfont
-    try:
-        available = set(tkfont.families())
-    except tk.TclError:
-        return "Courier New"
-    for family in ("Cascadia Mono", "Consolas", "Lucida Console", "Courier New"):
-        if family in available:
-            return family
-    return "Courier New"
 
 
 TOOLTIPS = {
@@ -159,28 +80,12 @@ TOOLTIPS = {
         "only this endpoint; it will not fall back to Cloudflare, public UDP/TCP "
         "DNS, or the system resolver. The endpoint hostname is resolved through "
         "the system resolver to establish the HTTPS connection. The URL is "
-        "remembered for your user account."
+        "saved in your user configuration."
     ),
     "verbose": (
         "Show all internal events including DEBUG messages and per-fragment notices.\n\n"
         "Default: off. The log stays concise and user-friendly.\n"
         "Enable when troubleshooting a specific issue — output becomes very detailed."
-    ),
-    "compat_mode": (
-        "Use only a fixed system proxy, without SNIper's auto-config script.\n\n"
-        "Default: off (safe mode). Safe mode covers almost every app, and leaves\n"
-        "local addresses out of SNIper.\n"
-        "Turn this on only if an app you need doesn't go through SNIper in safe\n"
-        "mode.\n"
-        "In both modes your settings are restored at once if SNIper crashes or is\n"
-        "killed, and at your next sign-in if the PC loses power."
-    ),
-    "remember": (
-        "Keep these settings for the next time you open SNIper.\n\n"
-        "Default: off. Ticking saves them right away, and again whenever you\n"
-        "press Start or close SNIper. They are stored for your Windows user\n"
-        "only (in the registry, never next to the EXE).\n"
-        "Untick to forget them; the next launch starts from the defaults."
     ),
 }
 
@@ -226,76 +131,28 @@ class HoverButton(tk.Button):
         self.config(bg=bg, activebackground=hover)
 
 
-def _set_app_user_model_id():
-    """Give the process an explicit taskbar identity.
-
-    Without this, a frozen Python app can inherit a generic or
-    interpreter-derived identity, which makes the taskbar button show the
-    wrong icon. Tagging the process ties the taskbar button (and any
-    pinned shortcut) to SNIper. Must run before the first window appears.
-    """
-    if not IS_WINDOWS:
-        return
-    try:
-        _shell32.SetCurrentProcessExplicitAppUserModelID("SNIper.DPIBypassProxy")
-    except (OSError, AttributeError):
-        pass
-
-
 def _apply_window_icon(win):
-    """Give a Tk window the SNIper icon — title bar, Alt-Tab and taskbar.
-
-    Uses iconbitmap(default=...) so every Toplevel opened afterwards picks
-    up the same icon. Silently does nothing if the .ico cannot be found.
-    """
-    if IS_LINUX:
-        if not ICON_PNG_PATH:
-            return
-        try:
-            icon = tk.PhotoImage(file=ICON_PNG_PATH)
-            win.iconphoto(True, icon)
-            win._sniper_icon = icon
-        except Exception:
-            pass
-        return
-    if not ICON_PATH:
+    """Give the Tk window the bundled icon."""
+    if not ICON_PNG_PATH:
         return
     try:
-        win.iconbitmap(default=ICON_PATH)
+        icon = tk.PhotoImage(file=ICON_PNG_PATH)
+        win.iconphoto(True, icon)
+        win._sniper_icon = icon
     except Exception:
         pass
 
 
 class App(tk.Tk):
     def __init__(self):
-        _set_app_user_model_id()   # taskbar identity — before any window
-        if IS_LINUX:
-            super().__init__(className="SNIper")
-            try:
-                # Tk 8.6 on Ubuntu Wayland/XWayland has no wm_class() method;
-                # tk appname supplies the instance/app identity GNOME matches.
-                self.tk.call("tk", "appname", "sniper")
-            except tk.TclError:
-                pass
-        else:
-            super().__init__()
+        super().__init__(className="SNIper")
+        try:
+            self.tk.call("tk", "appname", "sniper")
+        except tk.TclError:
+            pass
         self.title("SNIper")
         _apply_window_icon(self)   # title bar, Alt-Tab and taskbar icon
         self.configure(bg=C["bg"])
-
-        # tkinter scaling — pairs with SetProcessDpiAwareness for crisp text.
-        try:
-            dpi = self.winfo_fpixels("1i")  # pixels per inch at this monitor
-            self.tk.call("tk", "scaling", dpi / 72.0)
-        except Exception:
-            pass
-
-        # Resolve the monospaced font now that a Tk root exists — Cascadia
-        # Mono is absent on stock Windows 10, so fall back gracefully.
-        global FONT_MONO, FONT_LOG
-        _mono = _resolve_mono_font()
-        FONT_MONO = (_mono, 9)
-        FONT_LOG  = (_mono, 9)
 
         self._init_style()
 
@@ -306,43 +163,19 @@ class App(tk.Tk):
         # Start is not required. Any recovery line queued here surfaces once
         # _poll_log() starts draining the queue below.
         self.proxy.recover()
-        # Windows sign-out / restart / shutdown: a hidden window on its own
-        # thread restores the system proxy synchronously before Windows ends
-        # the process, also while SNIper sits in the tray.
-        self._session_watch = SessionEndWatcher(
-            on_ending=self.proxy.session_ending,
-            on_cancelled=self.proxy.session_end_cancelled,
-        )
-        try:
-            self._session_watch.start()
-        except Exception:
-            pass
-        self._tray = TrayIcon(
-            on_show=self._tray_show,
-            on_toggle=self._tray_toggle,
-            on_exit=self._tray_exit,
-            # The menu label must match what Toggle will do (see _toggle).
-            is_running=lambda: self.proxy.has_session,
-            tk_after=self.after,
-            tooltip="SNIper",
-        )
-
         self._build()
         self._linux_autosave_after = None
-        if IS_LINUX:
-            for var in (self._port_var, self._frag_var, self._nodoh_var,
-                        self._verbose_var, self._doh_url_var):
-                var.trace_add("write", self._schedule_linux_settings_save)
+        for var in (self._port_var, self._frag_var, self._nodoh_var,
+                    self._verbose_var, self._doh_url_var):
+            var.trace_add("write", self._schedule_linux_settings_save)
 
         # Clamp the window to the screen. On small displays (1366×768 and
         # below), especially at >100% DPI scaling, the default 760×640 plus
         # window chrome can spill off-screen. Never request more than the
         # screen can show, and lower the minimum size to match so it cannot
         # override the clamp.
-        # Both heights were tuned for the original four settings rows, so they
-        # grow by each extra row (such as Custom DoH URL or the Windows options)
-        # to keep the log's room. Rows
-        # are measured, as their tallest widget plus 4px pady above and below,
+        # Measure each additional settings row as its tallest widget plus
+        # 4px padding above and below,
         # because they scale with DPI; widgets know their requested size as
         # soon as they exist, so this still runs before the window first shows.
         added_rows = [w.master for w in self._rows[4:]]
@@ -357,17 +190,12 @@ class App(tk.Tk):
         self.resizable(True, True)
 
         self._poll_log()
-        # Announce saved settings after any proxy-recovery message that
-        # _poll_log() just drained.
-        if self._remember_var.get():
+        # Announce saved settings after any proxy-recovery message.
+        if self._stored_settings is not None:
             self._append_friendly("INFO", "Loaded your saved settings.")
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         atexit.register(self._ensure_stop)
-        # No console control handler: Windows never sends logoff/shutdown
-        # console events to a process that loaded user32; sessionwatch does.
-
-        self._tray.start()
 
     # ── ttk styling ──────────────────────────────────────────────────────────
     def _init_style(self):
@@ -420,7 +248,7 @@ class App(tk.Tk):
         #   row 1  separator
         #   row 2  settings
         #   row 3  separator
-        #   row 4  action bar (start/stop, hide-to-tray, status)
+        #   row 4  action bar (start/stop, minimize, status)
         #   row 5  log header
         #   row 6  log  (expands)
         self.grid_columnconfigure(0, weight=1)
@@ -436,9 +264,7 @@ class App(tk.Tk):
                  font=FONT_TITLE, bg=C["surface"], fg=C["text"]
                  ).grid(row=0, column=0, sticky="w")
         tk.Label(inner_h,
-                 text=("GNOME desktop proxy  ·  per-user settings  ·  no admin required"
-                       if IS_LINUX else
-                       "Runs in user-space  ·  no admin required  ·  zero dependencies"),
+                 text="GNOME desktop proxy  ·  per-user settings  ·  no admin required",
                  font=FONT_SUB, bg=C["surface"], fg=C["muted"]
                  ).grid(row=1, column=0, sticky="w", pady=(2, 0))
 
@@ -456,7 +282,7 @@ class App(tk.Tk):
         # Start from the user's saved settings when available, otherwise use
         # defaults. A settings problem must never prevent the window opening.
         try:
-            stored = load_linux_settings() if IS_LINUX else load_settings()
+            stored = load_linux_settings()
         except Exception:
             stored = None
         initial = stored if stored is not None else default_settings()
@@ -465,26 +291,17 @@ class App(tk.Tk):
         self._frag_var     = tk.IntVar(value=initial["fragment"])
         self._nodoh_var    = tk.BooleanVar(value=initial["no_doh"])
         self._verbose_var  = tk.BooleanVar(value=initial["verbose"])
-        self._doh_url_var  = tk.StringVar(
-            value=load_custom_doh_url() if IS_LINUX else "")
-        self._compat_var   = tk.BooleanVar(value=initial["compat_mode"])
-        self._remember_var = tk.BooleanVar(value=stored is not None)
+        self._doh_url_var  = tk.StringVar(value=load_custom_doh_url())
+        self._stored_settings = stored
 
-        # Every row is in self._rows, so Start disables them all while a
-        # session runs (the mode can only change between sessions).
+        # Start disables every setting row while a session runs.
         cfg = [
             ("port",        "Port",               self._port_var,     "int"),
             ("fragment",    "Fragment size",      self._frag_var,     "int"),
             ("no_doh",      "Disable DoH",        self._nodoh_var,    "bool"),
             ("verbose",     "Verbose logging",    self._verbose_var,  "bool"),
         ]
-        if IS_LINUX:
-            cfg.append(("doh_url", "Custom DoH URL", self._doh_url_var, "str"))
-        else:
-            cfg.extend([
-                ("compat_mode", "Compatibility mode", self._compat_var,   "bool"),
-                ("remember",    "Remember settings",  self._remember_var, "bool"),
-            ])
+        cfg.append(("doh_url", "Custom DoH URL", self._doh_url_var, "str"))
         self._rows = []
         for i, (key, label, var, kind) in enumerate(cfg, start=1):
             row = tk.Frame(panel, bg=C["bg"])
@@ -512,17 +329,13 @@ class App(tk.Tk):
             else:
                 chk = ttk.Checkbutton(row, variable=var,
                                       style="Modern.TCheckbutton")
-                if key == "remember":
-                    # Acts the moment it is clicked: ticking saves the values
-                    # on screen, unticking forgets the stored ones.
-                    chk.config(command=self._on_remember_toggled)
                 chk.grid(row=0, column=2, sticky="w")
                 self._rows.append(chk)
 
         tk.Frame(self, bg=C["border"], height=1
                  ).grid(row=3, column=0, sticky="ew", padx=22)
 
-        # ── Action bar (Start/Stop, Hide-to-tray, status pill) ──────────────
+        # ── Action bar (Start/Stop, Minimize, status pill) ──────────────────
         actions = tk.Frame(self, bg=C["bg"])
         actions.grid(row=4, column=0, sticky="ew")
         actions.grid_columnconfigure(0, weight=1)
@@ -538,19 +351,19 @@ class App(tk.Tk):
         )
         self._btn.grid(row=0, column=0, padx=(0, 10))
 
-        self._tray_btn = HoverButton(
-            bar, text="Minimize" if IS_LINUX else "Hide to tray",
+        self._minimize_btn = HoverButton(
+            bar, text="Minimize",
             bg=C["surface2"], fg=C["text_dim"], hover_bg=C["border"],
             font=FONT_UI, padx=16, pady=10,
-            command=self.iconify if IS_LINUX else self._hide_to_tray,
+            command=self.iconify,
         )
-        self._tray_btn.grid(row=0, column=1, padx=(0, 14))
+        self._minimize_btn.grid(row=0, column=1, padx=(0, 14))
 
         # Status pill: dot + label, side by side.
         status_wrap = tk.Frame(bar, bg=C["bg"])
         status_wrap.grid(row=0, column=2, padx=(6, 0))
         self._status_dot = tk.Label(status_wrap, text="●",
-                                    font=("Segoe UI", 13),
+                                    font=("Ubuntu", 13),
                                     bg=C["bg"], fg=C["danger"])
         self._status_dot.grid(row=0, column=0, padx=(0, 6))
         self._status_text = tk.Label(status_wrap, text="Stopped",
@@ -625,7 +438,7 @@ class App(tk.Tk):
                 f"Fragment size must be between {FRAGMENT_MIN} and {FRAGMENT_MAX}.")
             return
 
-        doh_url = self._doh_url_var.get().strip() if IS_LINUX else None
+        doh_url = self._doh_url_var.get().strip()
         if doh_url and self._nodoh_var.get():
             self._append_friendly(
                 "ERROR", "Uncheck Disable DoH to use a custom secure DNS endpoint.")
@@ -633,12 +446,11 @@ class App(tk.Tk):
 
         # Save now rather than only on exit, so the values survive even if
         # SNIper is force-killed while running.
-        if IS_LINUX or self._remember_var.get():
-            self._save_settings()
+        self._save_settings()
 
         try:
             self.proxy.start(port, frag, not self._nodoh_var.get(),
-                             compat=self._compat_var.get(), doh_url=doh_url)
+                             doh_url=doh_url)
         except ValueError as e:
             self._append_friendly("ERROR", str(e))
             return
@@ -671,29 +483,20 @@ class App(tk.Tk):
         self._status_dot.config(fg=C["danger"])
         self._status_text.config(text="Stopped", fg=C["text_dim"])
 
-    # ── Remembered settings ──────────────────────────────────────────────────
-    def _on_remember_toggled(self):
-        # The values on screen stay as they are either way; only what the
-        # next launch starts from changes.
-        if self._remember_var.get():
-            self._save_settings()
-        elif not clear_settings():
-            self._append_friendly("WARNING", "Could not forget your saved settings.")
-
+    # ── Saved settings ───────────────────────────────────────────────────────
     def _screen_settings(self):
         """The settings as shown on screen, keyed like default_settings().
 
         A number field that does not hold an integer right now (text typed
-        into Port, say) is None, which save_settings() skips, so that field
+        into Port, say) is None, so that field
         keeps its previously stored value. OverflowError is caught too: Tk
         reads "inf" as a float that int() cannot convert.
         """
         values = {}
-        for name, var in (("port",        self._port_var),
-                          ("fragment",    self._frag_var),
-                          ("no_doh",      self._nodoh_var),
-                          ("verbose",     self._verbose_var),
-                          ("compat_mode", self._compat_var)):
+        for name, var in (("port",     self._port_var),
+                          ("fragment", self._frag_var),
+                          ("no_doh",   self._nodoh_var),
+                          ("verbose",  self._verbose_var)):
             try:
                 values[name] = var.get()
             except (tk.TclError, ValueError, OverflowError):
@@ -705,16 +508,13 @@ class App(tk.Tk):
         one WARNING line in the log, or nothing when quiet (on exit, where the
         log is about to disappear and nothing may hold up shutdown)."""
         try:
-            if IS_LINUX:
-                ok = save_linux_settings(self._screen_settings())
-                try:
-                    save_custom_doh_url(self._doh_url_var.get().strip())
-                except OSError:
-                    if not quiet:
-                        self._append_friendly(
-                            "WARNING", "Could not save the custom DNS endpoint.")
-            else:
-                ok = save_settings(self._screen_settings())
+            ok = save_linux_settings(self._screen_settings())
+            try:
+                save_custom_doh_url(self._doh_url_var.get().strip())
+            except OSError:
+                if not quiet:
+                    self._append_friendly(
+                        "WARNING", "Could not save the custom DNS endpoint.")
         except Exception:
             ok = False
         if not ok and not quiet:
@@ -722,7 +522,7 @@ class App(tk.Tk):
 
     def _schedule_linux_settings_save(self, *_args):
         """Debounce edits so Linux settings persist shortly after changes."""
-        if not IS_LINUX or self.proxy.has_session:
+        if self.proxy.has_session:
             return
         if self._linux_autosave_after is not None:
             try:
@@ -734,30 +534,6 @@ class App(tk.Tk):
     def _autosave_linux_settings(self):
         self._linux_autosave_after = None
         self._save_settings(quiet=True)
-
-    # ── Tray actions ─────────────────────────────────────────────────────────
-    def _hide_to_tray(self):
-        try:
-            self.withdraw()
-        except tk.TclError:
-            pass
-
-    def _tray_show(self):
-        try:
-            self.deiconify()
-            self.lift()
-            self.focus_force()
-        except tk.TclError:
-            pass
-
-    def _tray_toggle(self):
-        # Reuse the same path as the in-window button so the UI state, the
-        # status pill, and the entry-disabling stay in sync regardless of
-        # whether the user clicked the button or the tray menu.
-        self._toggle()
-
-    def _tray_exit(self):
-        self._on_close()
 
     # ── Log helpers ──────────────────────────────────────────────────────────
     def _poll_log(self):
@@ -820,12 +596,6 @@ class App(tk.Tk):
         self._log.config(state="disabled")
 
     # ── Shutdown ─────────────────────────────────────────────────────────────
-    def _stop_session_watch(self):
-        try:
-            self._session_watch.stop()
-        except Exception:
-            pass
-
     def _ensure_stop(self):
         # Last chance at interpreter exit. Restore whatever the UI or the
         # server believe: stop() is idempotent and a no-op without a record.
@@ -833,23 +603,16 @@ class App(tk.Tk):
             self.proxy.stop()
         except Exception:
             pass
-        try:
-            self._tray.stop()
-        except Exception:
-            pass
-        self._stop_session_watch()
 
     def _on_close(self):
-        # The window close button and tray Quit both save settings while the
-        # window still exists; a storage problem must never hold up exit.
-        if IS_LINUX or self._remember_var.get():
-            if self._linux_autosave_after is not None:
-                try:
-                    self.after_cancel(self._linux_autosave_after)
-                except tk.TclError:
-                    pass
-                self._linux_autosave_after = None
-            self._save_settings(quiet=True)
+        # Save while the window exists; a storage problem must not delay exit.
+        if self._linux_autosave_after is not None:
+            try:
+                self.after_cancel(self._linux_autosave_after)
+            except tk.TclError:
+                pass
+            self._linux_autosave_after = None
+        self._save_settings(quiet=True)
         if self.proxy.has_session:
             self._btn.config(state="disabled")
             threading.Thread(target=self._shutdown_and_close, daemon=True).start()
@@ -860,11 +623,6 @@ class App(tk.Tk):
                 self.proxy.stop()
             except Exception:
                 pass
-            try:
-                self._tray.stop()
-            except Exception:
-                pass
-            self._stop_session_watch()
             self.destroy()
 
     def _shutdown_and_close(self):
@@ -875,9 +633,4 @@ class App(tk.Tk):
         self.after(0, self._final_destroy)
 
     def _final_destroy(self):
-        try:
-            self._tray.stop()
-        except Exception:
-            pass
-        self._stop_session_watch()
         self.destroy()

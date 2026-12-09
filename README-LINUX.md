@@ -19,13 +19,13 @@ The adapter does not require root or change system-wide files. Avoid using it in
 
 ## Install the Debian package
 
-Download `sniper-linux_1.2.1+linux6_all.deb` from the [latest GitHub release](https://github.com/SpiderX09/SNIper-Linux/releases/latest), then install it from Downloads:
+Download `sniper-linux_1.2.1+linux7_all.deb` from the [latest GitHub release](https://github.com/SpiderX09/SNIper-Linux/releases/latest), then install it from Downloads:
 
 ```sh
-sudo apt install "$HOME/Downloads/sniper-linux_1.2.1+linux6_all.deb"
+sudo apt install "$HOME/Downloads/sniper-linux_1.2.1+linux7_all.deb"
 ```
 
-For a package built locally, use `sudo apt install ./dist/sniper-linux_1.2.1+linux6_all.deb` from the project folder.
+For a package built locally, use `sudo apt install ./dist/sniper-linux_1.2.1+linux7_all.deb` from the project folder.
 
 Launch **SNIper** from the Applications menu. Press **Start** to enable the current user's GNOME proxy and **Stop** to restore the previous settings. Remove the package with:
 
@@ -55,4 +55,4 @@ The package is written to `dist/`.
 
 ## Status and limitations
 
-This is a personal Linux port under active development. The author has confirmed the packaged app launches and works on their Ubuntu desktop; compatibility with other Linux distributions, desktop environments, and network setups has not been established. Windows-specific tray and crash-guardian features are not part of the Linux port. Review the code before running it, especially because it changes your desktop's proxy settings while active.
+This is a personal Linux port under active development. The author has confirmed the packaged app launches and works on their Ubuntu desktop; compatibility with other Linux distributions, desktop environments, and network setups has not been established. The source tree contains no Windows tray, registry, or crash-guardian implementation. Review the code before running it, especially because it changes your desktop's proxy settings while active.

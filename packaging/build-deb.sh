@@ -44,8 +44,6 @@ shutil.copytree(
 PY
 install -m 0644 "$PROJECT_DIR/LICENSE" "$ROOT/usr/lib/sniper-linux/LICENSE"
 install -m 0644 "$PROJECT_DIR/README-LINUX.md" "$ROOT/usr/lib/sniper-linux/README-LINUX.md"
-install -m 0644 "$PROJECT_DIR/packaging/SNIper.ico" \
-    "$ROOT/usr/lib/sniper-linux/packaging/SNIper.ico"
 install -m 0644 "$PROJECT_DIR/packaging/sniper.png" \
     "$ROOT/usr/lib/sniper-linux/packaging/sniper.png"
 install -m 0644 "$PROJECT_DIR/packaging/sniper.png" \

@@ -23,8 +23,8 @@ adapter for Ubuntu GNOME.
 
 The current package targets Ubuntu 26.04.1 LTS with GNOME on 64-bit Intel/AMD.
 Other distributions, desktop environments, and network configurations have
-not been established as supported. Windows-specific modules and tests retained
-from upstream are not included as Linux features.
+not been established as supported. The source tree contains only the Linux GNOME implementation. Windows tray,
+registry, and crash-guardian code has been removed.
 
 This proxy only affects applications that honor the GNOME proxy setting. It is
 not a VPN, does not hide the user's IP address, and does not encrypt general
