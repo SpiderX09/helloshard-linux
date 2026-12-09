@@ -1,0 +1,224 @@
+"""Per-user GNOME proxy control for the Linux port.
+
+The adapter uses ``gsettings`` and changes only the current GNOME user. Before
+applying SNIper's localhost proxy it records the exact values it will touch in
+XDG_STATE_HOME. Restore is footprint-aware: a key is put back only when it
+still contains the value SNIper applied, so a user's later edit is preserved.
+
+This first Linux slice supports GNOME sessions. It deliberately does not
+modify proxy settings at import time.
+"""
+from __future__ import annotations
+
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import tempfile
+
+from sniper.compat import IS_LINUX
+
+
+class UnrecordableProxyValue(ValueError):
+    """Raised when the existing GNOME proxy state cannot be safely recorded."""
+
+
+_VERSION = 1
+_ROOT = "org.gnome.system.proxy"
+_STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "sniper"
+_BASELINE = _STATE_DIR / "proxy-restore.json"
+_LOCK = _STATE_DIR / "proxy-restore.lock"
+_TOUCH = (
+    (_ROOT, "mode"),
+    (_ROOT, "autoconfig-url"),
+    (f"{_ROOT}.http", "enabled"),
+    (f"{_ROOT}.http", "host"),
+    (f"{_ROOT}.http", "port"),
+    (f"{_ROOT}.https", "host"),
+    (f"{_ROOT}.https", "port"),
+)
+
+
+def _ensure_gnome():
+    if not IS_LINUX:
+        raise RuntimeError("The GNOME proxy adapter is available on Linux only.")
+    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        raise RuntimeError("No desktop D-Bus session was found; open SNIper from your Ubuntu desktop.")
+    desktops = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().replace(";", ":").split(":")
+    if "gnome" not in desktops:
+        raise RuntimeError("This first Linux version supports GNOME desktop sessions only.")
+    if not shutil_which("gsettings"):
+        raise RuntimeError("gsettings is missing; install the GNOME settings tools.")
+
+
+def shutil_which(name):
+    # Avoid another dependency in the portable Python build.
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = Path(directory or ".") / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+def _get(schema, key):
+    result = subprocess.run(
+        ["gsettings", "get", schema, key], check=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    return result.stdout.strip()
+
+
+def _set(schema, key, value):
+    subprocess.run(
+        ["gsettings", "set", schema, key, value], check=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+
+
+def _read_baseline():
+    try:
+        data = json.loads(_BASELINE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f"Cannot read SNIper's GNOME proxy recovery file: {exc}") from exc
+    if not isinstance(data, dict) or data.get("version") != _VERSION:
+        raise RuntimeError("SNIper found an unknown GNOME proxy recovery file and left settings untouched.")
+    return data
+
+
+def _write_baseline(data):
+    _STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(_STATE_DIR, 0o700)
+    fd, tmp_name = tempfile.mkstemp(prefix=".proxy-restore-", dir=_STATE_DIR)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, sort_keys=True)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, _BASELINE)
+        dir_fd = os.open(_STATE_DIR, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+@contextlib.contextmanager
+def _state_lock():
+    _STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(_STATE_DIR, 0o700)
+    with _LOCK.open("a", encoding="ascii") as handle:
+        os.chmod(_LOCK, 0o600)
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _restore_locked():
+    data = _read_baseline()
+    if data is None:
+        return "already"
+    original = data.get("original", {})
+    applied = data.get("applied", {})
+    if not isinstance(original, dict) or not isinstance(applied, dict):
+        raise RuntimeError("SNIper's GNOME proxy recovery file is incomplete; settings were left untouched.")
+    changed = False
+    for schema, key in _TOUCH:
+        ident = f"{schema}|{key}"
+        if ident not in original or ident not in applied:
+            raise RuntimeError("SNIper's GNOME proxy recovery file is incomplete; settings were left untouched.")
+        live = _get(schema, key)
+        if live == applied[ident]:
+            _set(schema, key, original[ident])
+            changed = True
+    _BASELINE.unlink(missing_ok=True)
+    return "restored" if changed else "kept"
+
+
+def proxy_enable(addr, pac_url=None, session_id=None, log_q=None):
+    """Apply a GNOME manual HTTP proxy after durably recording its baseline."""
+    _ensure_gnome()
+    with _state_lock():
+        if _read_baseline() is not None:
+            _restore_locked()
+        host, _, port_text = addr.rpartition(":")
+        if not host or not port_text.isdigit():
+            raise ValueError(f"Invalid local proxy address: {addr}")
+        applied = {
+            f"{_ROOT}|mode": "'manual'",
+            f"{_ROOT}|autoconfig-url": "''",
+            f"{_ROOT}.http|enabled": "true",
+            f"{_ROOT}.http|host": repr(host),
+            f"{_ROOT}.http|port": str(int(port_text)),
+            f"{_ROOT}.https|host": repr(host),
+            f"{_ROOT}.https|port": str(int(port_text)),
+        }
+        try:
+            original = {f"{schema}|{key}": _get(schema, key) for schema, key in _TOUCH}
+        except (OSError, subprocess.CalledProcessError) as exc:
+            raise UnrecordableProxyValue(f"Could not read all current GNOME proxy settings: {exc}") from exc
+        old_mode = original[f"{_ROOT}|mode"]
+        old_pac = original[f"{_ROOT}|autoconfig-url"]
+        session_id = session_id or secrets.token_hex(8)
+        _write_baseline({
+            "version": _VERSION,
+            "session_id": session_id,
+            "original": original,
+            "applied": applied,
+        })
+        try:
+            for schema, key in _TOUCH:
+                _set(schema, key, applied[f"{schema}|{key}"])
+        except (OSError, subprocess.CalledProcessError) as exc:
+            try:
+                _restore_locked()
+            except Exception:
+                pass
+            raise RuntimeError(f"Could not apply the GNOME desktop proxy: {exc}") from exc
+        return old_pac[1:-1] if old_mode == "'auto'" and len(old_pac) >= 2 else None
+
+
+def proxy_restore(session_id=None, _launch=False):
+    """Restore our original values, preserving any keys changed by the user."""
+    _ensure_gnome()
+    with _state_lock():
+        data = _read_baseline()
+        if data is None:
+            return "already"
+        if session_id and data.get("session_id") != session_id:
+            return "not-ours"
+        return _restore_locked()
+
+
+def recover_orphaned_proxy():
+    """Restore a baseline left by a previous unclean app exit, if present."""
+    _ensure_gnome()
+    with _state_lock():
+        if _read_baseline() is None:
+            return None
+        return _restore_locked()
+
+
+def current_session_id():
+    try:
+        data = _read_baseline()
+    except RuntimeError:
+        return None
+    return data.get("session_id") if data else None
+
+
+def _proxy_gpo_locked():
+    return False
