@@ -31,6 +31,8 @@ _ROOT = "org.gnome.system.proxy"
 _STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "sniper"
 _BASELINE = _STATE_DIR / "proxy-restore.json"
 _LOCK = _STATE_DIR / "proxy-restore.lock"
+_APP_LOCK = _STATE_DIR / "app.lock"
+_APP_LOCK_HANDLE = None
 _TOUCH = (
     (_ROOT, "mode"),
     (_ROOT, "autoconfig-url"),
@@ -125,6 +127,31 @@ def _state_lock():
             yield
         finally:
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def acquire_app_lock():
+    """Hold a per-user lock for the process lifetime; reject duplicate apps."""
+    global _APP_LOCK_HANDLE
+    if _APP_LOCK_HANDLE is not None:
+        return True
+
+    _STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(_STATE_DIR, 0o700)
+    handle = _APP_LOCK.open("a", encoding="ascii")
+    try:
+        os.chmod(_APP_LOCK, 0o600)
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return False
+    except OSError:
+        handle.close()
+        raise
+
+    # Keep the open file description alive for the life of the app. The OS
+    # releases the advisory lock automatically after a crash or power loss.
+    _APP_LOCK_HANDLE = handle
+    return True
 
 
 def _restore_locked():

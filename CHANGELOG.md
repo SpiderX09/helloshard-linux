@@ -4,6 +4,11 @@ This file records changes to the Linux port. It does not repeat the upstream
 Windows application's release notes. See the [upstream SNIper project](https://github.com/Reuzola/SNIper)
 for its history.
 
+## Unreleased
+
+- Prevent concurrent Linux app instances from competing over GNOME proxy
+  settings.
+
 ## 1.2.1+linux5 — 2026-12-09
 
 - Save Linux app settings automatically in the current user's configuration

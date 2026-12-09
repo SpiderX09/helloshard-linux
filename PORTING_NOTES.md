@@ -10,6 +10,8 @@ adapter for Ubuntu GNOME.
 - Start and Stop update the current user's GNOME proxy settings through
   `gsettings`; the previous values are saved and restored.
 - A saved baseline allows recovery after an interrupted session.
+- A per-user process lock prevents multiple Linux instances from competing
+  over the GNOME proxy settings.
 - DNS-over-HTTPS can use the built-in resolver chain or a user-provided DoH
   URL. A custom resolver is used exclusively for target lookups; its hostname
   bootstrap uses the system resolver.

@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import ctypes
 
-from sniper.compat import IS_WINDOWS
+from sniper.compat import IS_LINUX, IS_WINDOWS
+
+if IS_LINUX:
+    from sniper.linuxproxy import acquire_app_lock
 
 # user32 for the "already running" message box, kernel32 for the shutdown
 # priority below.
@@ -24,19 +27,19 @@ _SHUTDOWN_LEVEL = 0x3FF
 
 
 # ── Single-instance guard ─────────────────────────────────────────────────────
-_singleton_mutex = None  # kept for the process lifetime so the mutex stays held
+_singleton_mutex = None  # Windows mutex handle, held for the process lifetime
 
 
 def _acquire_single_instance():
     """Return False if another SNIper instance is already running this session.
 
-    Two instances would both manage the per-user proxy registry keys and
-    fight over saving and restoring them, so a double launch is blocked. The
-    named mutex is session-local (no 'Global\\' prefix), so separate Windows
-    logon sessions (RDP, Fast User Switching) each run their own instance.
-    The handle is never closed — Windows releases it when the process exits.
+    Two instances would both manage the per-user proxy settings and fight over
+    saving and restoring them, so a double launch is blocked. Linux uses an
+    advisory file lock; Windows uses a session-local named mutex.
     """
     global _singleton_mutex
+    if IS_LINUX:
+        return acquire_app_lock()
     if not IS_WINDOWS:
         return True
     try:
@@ -81,6 +84,21 @@ def main():
                 "SNIper",
                 0x40,  # MB_OK | MB_ICONINFORMATION
             )
+        elif IS_LINUX:
+            try:
+                import tkinter as tk
+                from tkinter import messagebox
+                root = tk.Tk()
+                root.withdraw()
+                messagebox.showinfo(
+                    "SNIper is already running",
+                    "SNIper is already managing this GNOME session.\n\n"
+                    "Use the open SNIper window to control it.",
+                    parent=root,
+                )
+                root.destroy()
+            except Exception:
+                pass
         raise SystemExit(0)
     _raise_shutdown_priority()
     from sniper.ui import App
