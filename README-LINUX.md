@@ -11,17 +11,21 @@ This is a Linux desktop port of [Reuzola/SNIper](https://github.com/Reuzola/SNIp
 
 The adapter uses the current user's GNOME settings through `gsettings`. It points both HTTP and HTTPS at SNIper's local port, records the values it intends to change under `~/.local/state/sniper/`, and restores those values on Stop if they still match what SNIper applied. A later launch can recover a saved baseline after an interrupted run.
 
-The app has an optional **Custom DoH URL** field. For a NextDNS profile, enter its HTTPS endpoint, such as `https://dns.nextdns.io/your-profile-id`. Target-domain lookups go to that resolver only; if it fails, SNIper fails the lookup instead of silently falling back to another resolver. The resolver hostname itself must be resolved to connect, so that bootstrap lookup uses the system resolver. The selection is saved for the current user under `~/.config/sniper/`. Leave the field blank to use SNIper's built-in resolver chain.
+The app automatically saves your port, fragment size, DoH and verbose settings, and custom resolver URL under `~/.config/sniper/` as you edit them. The app restores these settings the next time it opens.
+
+The optional **Custom DoH URL** field accepts a NextDNS profile endpoint, such as `https://dns.nextdns.io/your-profile-id`. Target-domain lookups go to that resolver only; if it fails, SNIper fails the lookup instead of silently falling back to another resolver. The resolver hostname itself must be resolved to connect, so that bootstrap lookup uses the system resolver. Leave the field blank to use SNIper's built-in resolver chain.
 
 The adapter does not require root or change system-wide files. Avoid using it in a session where proxy settings are centrally managed by an administrator.
 
 ## Install the Debian package
 
-Download the `.deb` from the [latest GitHub release](https://github.com/SpiderX09/SNIper-Linux/releases/latest), then install it:
+Download `sniper-linux_1.2.1+linux5_all.deb` from the [latest GitHub release](https://github.com/SpiderX09/SNIper-Linux/releases/latest), then install it from Downloads:
 
 ```sh
-sudo apt install ./dist/sniper-linux_1.2.1+linux4_all.deb
+sudo apt install "$HOME/Downloads/sniper-linux_1.2.1+linux5_all.deb"
 ```
+
+For a package built locally, use `sudo apt install ./dist/sniper-linux_1.2.1+linux5_all.deb` from the project folder.
 
 Launch **SNIper** from the Applications menu. Press **Start** to enable the current user's GNOME proxy and **Stop** to restore the previous settings. Remove the package with:
 

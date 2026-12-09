@@ -39,6 +39,7 @@ from sniper.settings import (
 )
 if IS_LINUX:
     from sniper.linuxprefs import load_custom_doh_url, save_custom_doh_url
+    from sniper.linuxsettings import load_linux_settings, save_linux_settings
 
 # shell32 handle for the taskbar-identity call below. The matching argtypes
 # are bound once in sniper.tray (imported above); this is the same cached
@@ -331,6 +332,11 @@ class App(tk.Tk):
         )
 
         self._build()
+        self._linux_autosave_after = None
+        if IS_LINUX:
+            for var in (self._port_var, self._frag_var, self._nodoh_var,
+                        self._verbose_var, self._doh_url_var):
+                var.trace_add("write", self._schedule_linux_settings_save)
 
         # Clamp the window to the screen. On small displays (1366×768 and
         # below), especially at >100% DPI scaling, the default 760×640 plus
@@ -338,8 +344,8 @@ class App(tk.Tk):
         # screen can show, and lower the minimum size to match so it cannot
         # override the clamp.
         # Both heights were tuned for the original four settings rows, so they
-        # grow by each row added since ("Compatibility mode" and "Remember
-        # settings": every row from the fifth on) to keep the log's room. Rows
+        # grow by each extra row (such as Custom DoH URL or the Windows options)
+        # to keep the log's room. Rows
         # are measured, as their tallest widget plus 4px pady above and below,
         # because they scale with DPI; widgets know their requested size as
         # soon as they exist, so this still runs before the window first shows.
@@ -355,9 +361,8 @@ class App(tk.Tk):
         self.resizable(True, True)
 
         self._poll_log()
-        # One short line when remembered settings were applied (the box can
-        # only be ticked this early if they were), after any recovery line
-        # _poll_log() just drained. Nothing otherwise.
+        # Announce saved settings after any proxy-recovery message that
+        # _poll_log() just drained.
         if self._remember_var.get():
             self._append_friendly("INFO", "Loaded your saved settings.")
 
@@ -452,12 +457,10 @@ class App(tk.Tk):
                  bg=C["bg"], fg=C["muted"]
                  ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
 
-        # Start from the remembered settings if the user opted in, otherwise
-        # from the defaults. load_settings() already turns a registry error
-        # into "nothing stored"; this guard just makes sure a settings problem
-        # of any kind can never stop the window from opening.
+        # Start from the user's saved settings when available, otherwise use
+        # defaults. A settings problem must never prevent the window opening.
         try:
-            stored = load_settings()
+            stored = load_linux_settings() if IS_LINUX else load_settings()
         except Exception:
             stored = None
         initial = stored if stored is not None else default_settings()
@@ -634,7 +637,7 @@ class App(tk.Tk):
 
         # Save now rather than only on exit, so the values survive even if
         # SNIper is force-killed while running.
-        if self._remember_var.get():
+        if IS_LINUX or self._remember_var.get():
             self._save_settings()
 
         try:
@@ -649,12 +652,6 @@ class App(tk.Tk):
         except Exception as e:
             self._append_friendly("ERROR", f"Unexpected error starting proxy: {e}")
             return
-
-        if IS_LINUX:
-            try:
-                save_custom_doh_url(doh_url)
-            except OSError as e:
-                self._append_friendly("WARNING", f"Could not save the custom DNS endpoint: {e}")
 
         for w in self._rows:
             w.config(state="disabled")
@@ -712,11 +709,35 @@ class App(tk.Tk):
         one WARNING line in the log, or nothing when quiet (on exit, where the
         log is about to disappear and nothing may hold up shutdown)."""
         try:
-            ok = save_settings(self._screen_settings())
+            if IS_LINUX:
+                ok = save_linux_settings(self._screen_settings())
+                try:
+                    save_custom_doh_url(self._doh_url_var.get().strip())
+                except OSError:
+                    if not quiet:
+                        self._append_friendly(
+                            "WARNING", "Could not save the custom DNS endpoint.")
+            else:
+                ok = save_settings(self._screen_settings())
         except Exception:
             ok = False
         if not ok and not quiet:
             self._append_friendly("WARNING", "Could not save your settings.")
+
+    def _schedule_linux_settings_save(self, *_args):
+        """Debounce edits so Linux settings persist shortly after changes."""
+        if not IS_LINUX or self.proxy.has_session:
+            return
+        if self._linux_autosave_after is not None:
+            try:
+                self.after_cancel(self._linux_autosave_after)
+            except tk.TclError:
+                pass
+        self._linux_autosave_after = self.after(400, self._autosave_linux_settings)
+
+    def _autosave_linux_settings(self):
+        self._linux_autosave_after = None
+        self._save_settings(quiet=True)
 
     # ── Tray actions ─────────────────────────────────────────────────────────
     def _hide_to_tray(self):
@@ -823,10 +844,15 @@ class App(tk.Tk):
         self._stop_session_watch()
 
     def _on_close(self):
-        # The window close button and tray Quit both end here: save remembered
-        # settings while the window still exists, quietly, so a registry
-        # problem can never hold up the exit.
-        if self._remember_var.get():
+        # The window close button and tray Quit both save settings while the
+        # window still exists; a storage problem must never hold up exit.
+        if IS_LINUX or self._remember_var.get():
+            if self._linux_autosave_after is not None:
+                try:
+                    self.after_cancel(self._linux_autosave_after)
+                except tk.TclError:
+                    pass
+                self._linux_autosave_after = None
             self._save_settings(quiet=True)
         if self.proxy.has_session:
             self._btn.config(state="disabled")

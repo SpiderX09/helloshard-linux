@@ -3,12 +3,10 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import tempfile
 
+from sniper.linuxsettings import CONFIG_DIR as _PREF_DIR
 
-_CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
-_PREF_DIR = _CONFIG_HOME / "sniper"
 _DOH_FILE = _PREF_DIR / "custom-doh.json"
 
 

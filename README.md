@@ -14,10 +14,10 @@ SNIper runs a local proxy on your computer and splits the TLS ClientHello into s
 
 ## Install
 
-Download `sniper-linux_1.2.1+linux4_all.deb` from [Releases](https://github.com/SpiderX09/SNIper-Linux/releases/latest), then install it:
+Download `sniper-linux_1.2.1+linux5_all.deb` from [Releases](https://github.com/SpiderX09/SNIper-Linux/releases/latest), then install it:
 
 ```sh
-sudo apt install ./sniper-linux_1.2.1+linux4_all.deb
+sudo apt install "$HOME/Downloads/sniper-linux_1.2.1+linux5_all.deb"
 ```
 
 Open **SNIper** from the Applications menu. Press **Start** to enable the proxy for your GNOME session, then **Stop** to restore the previous settings. Remove it with:
@@ -31,9 +31,10 @@ sudo apt remove sniper-linux
 - Sets the current user's GNOME HTTP and HTTPS proxy to SNIper while it is running.
 - Restores the previous proxy values when stopped, and can recover them after an interrupted session.
 - Uses DNS-over-HTTPS by default. You can enter a custom DoH endpoint, such as a NextDNS profile URL.
+- Automatically saves your settings for the next launch.
 - Includes a one-click desktop launcher and needs no root access to run.
 
-The custom DoH setting is saved for your user. When a custom resolver is selected, SNIper uses it exclusively for target lookups rather than silently switching to another resolver if a lookup fails.
+Settings, including the custom DoH endpoint, are saved for your user under `~/.config/sniper/`. When a custom resolver is selected, SNIper uses it exclusively for target lookups rather than silently switching to another resolver if a lookup fails.
 
 ## Requirements and limits
 
