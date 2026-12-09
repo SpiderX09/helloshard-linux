@@ -10,6 +10,15 @@ from sniper.linuxsettings import CONFIG_DIR as _PREF_DIR
 _DOH_FILE = _PREF_DIR / "custom-doh.json"
 
 
+def _sync_pref_dir():
+    """Make preference directory entry changes durable after rename/unlink."""
+    dir_fd = os.open(_PREF_DIR, os.O_RDONLY)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
+
+
 def load_custom_doh_url():
     try:
         data = json.loads(_DOH_FILE.read_text(encoding="utf-8"))
@@ -23,6 +32,8 @@ def save_custom_doh_url(endpoint):
     """Remember the selected endpoint for this Linux user only."""
     if not endpoint:
         _DOH_FILE.unlink(missing_ok=True)
+        if _PREF_DIR.exists():
+            _sync_pref_dir()
         return
     _PREF_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(_PREF_DIR, 0o700)
@@ -34,6 +45,7 @@ def save_custom_doh_url(endpoint):
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp_name, _DOH_FILE)
+        _sync_pref_dir()
     except BaseException:
         try:
             os.unlink(tmp_name)

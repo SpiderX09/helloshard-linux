@@ -4,6 +4,12 @@ This file records changes to the Linux port. It does not repeat the upstream
 Windows application's release notes. See the [upstream SNIper project](https://github.com/Reuzola/SNIper)
 for its history.
 
+## 1.2.1+linux8 — 2026-12-10
+
+- Fall back from empty or relative `XDG_STATE_HOME` values to the default
+  per-user state directory.
+- Sync preference and proxy recovery directory changes for durable updates.
+
 ## 1.2.1+linux7 — 2026-12-10
 
 - Remove Windows-only tray, session-watcher, crash-guardian, registry-proxy,

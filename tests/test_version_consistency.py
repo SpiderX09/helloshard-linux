@@ -32,7 +32,7 @@ def test_upstream_engine_version_remains_semantic():
 
 def test_linux_package_version_is_current_everywhere():
     version = _package_version()
-    assert version == "1.2.1+linux7"
+    assert version == "1.2.1+linux8"
     filename = f"sniper-linux_{version}_all.deb"
     assert filename in _read("README.md")
     assert filename in _read("README-LINUX.md")

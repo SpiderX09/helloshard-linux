@@ -27,7 +27,18 @@ class UnrecordableProxyValue(ValueError):
 
 _VERSION = 1
 _ROOT = "org.gnome.system.proxy"
-_STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "sniper"
+
+
+def _resolve_state_dir(value=None, home=None):
+    """Use XDG_STATE_HOME only when it is set to an absolute path."""
+    if value:
+        path = Path(value)
+        if path.is_absolute():
+            return path
+    return (Path.home() if home is None else Path(home)) / ".local/state"
+
+
+_STATE_DIR = _resolve_state_dir(os.environ.get("XDG_STATE_HOME")) / "sniper"
 _BASELINE = _STATE_DIR / "proxy-restore.json"
 _LOCK = _STATE_DIR / "proxy-restore.lock"
 _APP_LOCK = _STATE_DIR / "app.lock"
@@ -115,6 +126,15 @@ def _write_baseline(data):
         raise
 
 
+def _sync_state_dir():
+    """Persist state-directory entry changes such as removing the baseline."""
+    dir_fd = os.open(_STATE_DIR, os.O_RDONLY)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
+
+
 @contextlib.contextmanager
 def _state_lock():
     _STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -171,6 +191,7 @@ def _restore_locked():
             _set(schema, key, original[ident])
             changed = True
     _BASELINE.unlink(missing_ok=True)
+    _sync_state_dir()
     return "restored" if changed else "kept"
 
 

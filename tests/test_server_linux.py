@@ -1,0 +1,79 @@
+"""Linux proxy lifecycle checks with the GNOME adapter isolated."""
+from __future__ import annotations
+
+import errno
+import queue
+import socket
+import threading
+
+import pytest
+
+import sniper.server as server_module
+from sniper.server import ProxyServer
+
+
+@pytest.fixture
+def proxy_adapter(monkeypatch):
+    calls = []
+    monkeypatch.setattr(server_module, "recover_orphaned_proxy", lambda: None)
+    monkeypatch.setattr(server_module, "proxy_enable",
+                        lambda addr: calls.append(("enable", addr)) or None)
+    monkeypatch.setattr(server_module, "proxy_restore",
+                        lambda: calls.append(("restore",)) or "restored")
+    monkeypatch.setattr(server_module, "handle_client",
+                        lambda client, *args, **kwargs: client.close())
+    return calls
+
+
+def test_start_uses_bound_port_and_stop_restores_proxy(proxy_adapter):
+    server = ProxyServer()
+    server.start(0, 2, False)
+    port = server.port
+    assert port and server.addr == f"127.0.0.1:{port}"
+    assert proxy_adapter == [("enable", server.addr)]
+
+    client = socket.create_connection(("127.0.0.1", port), timeout=2)
+    client.close()
+    server.stop()
+
+    assert proxy_adapter == [("enable", f"127.0.0.1:{port}"), ("restore",)]
+    assert not server.has_session
+
+
+def test_failed_proxy_apply_closes_listener_and_restores(monkeypatch):
+    calls = []
+    monkeypatch.setattr(server_module, "proxy_enable",
+                        lambda addr: (_ for _ in ()).throw(OSError("apply failed")))
+    monkeypatch.setattr(server_module, "proxy_restore",
+                        lambda: calls.append("restore") or "already")
+    server = ProxyServer()
+
+    with pytest.raises(OSError, match="apply failed"):
+        server.start(0, 2, False)
+
+    assert calls == ["restore"]
+    assert server._sock is None
+    assert server._thread is None
+    assert not server.has_session
+
+
+def test_fatal_accept_error_fails_safe_and_restores(proxy_adapter):
+    class BrokenListener:
+        def accept(self):
+            raise OSError(errno.EBADF, "listener failed")
+
+        def close(self):
+            pass
+
+    server = ProxyServer()
+    server.log_q = queue.Queue()
+    server._sock = BrokenListener()
+    server._thread = threading.current_thread()
+
+    server._run(2, False)
+
+    assert server.take_unexpected_stop()
+    assert not server.take_unexpected_stop()
+    assert not server.has_session
+    assert ("ERROR", "Accept error — proxy stopped unexpectedly.") in list(server.log_q.queue)
+    assert proxy_adapter == [("restore",)]
