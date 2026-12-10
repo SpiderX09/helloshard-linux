@@ -4,6 +4,12 @@ This file records changes to the Linux port. It does not repeat the upstream
 Windows application's release notes. See the [upstream SNIper project](https://github.com/Reuzola/SNIper)
 for its history.
 
+## 1.2.1+linux9 — 2026-12-10
+
+- Correctly parse HTTP proxy URLs that have a query but no explicit path.
+- Reject malformed HTTP proxy requests and out-of-range destination ports with HTTP 400.
+- Add focused regression checks for absolute-form URL parsing.
+
 ## 1.2.1+linux8 — 2026-12-10
 
 - Fall back from empty or relative `XDG_STATE_HOME` values to the default

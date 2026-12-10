@@ -170,13 +170,24 @@ def _split_host_port(authority, default_port):
 
 def _http_target(url):
     """(host, port, path) of an absolute-form request URL such as
-    'http://host:port/path', or None if its port is malformed."""
-    s = url[7:] if url.startswith("http://") else url
-    ps = s.find("/")
-    hp   = s[:ps] if ps != -1 else s
-    path = s[ps:] if ps != -1 else "/"
+    'http://host:port/path', or None if the URL is malformed."""
+    if not url.lower().startswith("http://"):
+        return None
+    s = url[7:]
+    cuts = [i for i in (s.find("/"), s.find("?"), s.find("#")) if i >= 0]
+    cut = min(cuts) if cuts else len(s)
+    hp = s[:cut]
+    suffix = s[cut:]
+    if "#" in suffix:
+        suffix = suffix.split("#", 1)[0]
+    if suffix.startswith("?"):
+        path = "/" + suffix
+    elif suffix.startswith("#"):
+        path = "/"
+    else:
+        path = suffix or "/"
     parsed = _split_host_port(hp, 80)
-    if parsed is None:
+    if parsed is None or not parsed[0] or not 1 <= parsed[1] <= 65535:
         return None
     return parsed[0], parsed[1], path
 
@@ -185,6 +196,8 @@ def handle_http(client, method, url, headers, use_doh, log_q, doh_url=None):
     target = _http_target(url)
     if target is None:
         log_q.put(("ERROR", f"Bad port in URL: {url[:80]}"))
+        try: client.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        except OSError: pass
         return
     host, port, path = target
 
@@ -239,7 +252,9 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None):
         hb, _, body = raw.partition(b"\r\n\r\n")
         lines = hb.split(b"\r\n")
         parts = lines[0].decode(errors="replace").split(" ", 2)
-        if len(parts) < 2: return
+        if len(parts) < 2 or not parts[0] or not parts[1]:
+            client.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            return
         method, url = parts[0], parts[1]
         rh = b"\r\n".join(lines[1:]) + b"\r\n\r\n"
         if url.startswith("/"):
@@ -249,7 +264,8 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None):
             except OSError: pass
         elif method.upper() == "CONNECT":
             parsed = _split_host_port(url, 443)
-            if parsed is None:
+            if parsed is None or not parsed[0] or not 1 <= parsed[1] <= 65535:
+                client.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                 return
             host, port = parsed
             if _is_own_port(host, port, listen_port):
@@ -260,6 +276,9 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None):
                            doh_url=doh_url)
         else:
             target = _http_target(url)
+            if target is None:
+                client.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                return
             if target is not None and _is_own_port(target[0], target[1], listen_port):
                 _refuse_loop(client, log_q)
                 return

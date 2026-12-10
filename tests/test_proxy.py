@@ -36,3 +36,16 @@ def test_strip_hop_by_hop():
         in_b = bytes.fromhex(case["in_hex"])
         got = proxy._strip_hop_by_hop(in_b)
         assert got.hex() == case["out_hex"], case
+
+
+def test_http_target_query_without_path():
+    assert proxy._http_target("http://example.com?search=one") == (
+        "example.com", 80, "/?search=one")
+    assert proxy._http_target("http://example.com:8080?search=one#section") == (
+        "example.com", 8080, "/?search=one")
+
+
+def test_http_target_rejects_invalid_schemes_and_ports():
+    for url in ("https://example.com/", "http://example.com:0/",
+                "http://example.com:65536/", "http://example.com:bad/"):
+        assert proxy._http_target(url) is None
