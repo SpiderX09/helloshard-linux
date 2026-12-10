@@ -35,7 +35,37 @@ def test_strip_hop_by_hop():
     for case in _GOLDEN["strip_hop_by_hop"]:
         in_b = bytes.fromhex(case["in_hex"])
         got = proxy._strip_hop_by_hop(in_b)
+        if b"Transfer-Encoding: chunked" in in_b:
+            expected = bytes.fromhex(case["out_hex"])
+            expected = expected.replace(b"\r\nAccept:", b"\r\nTransfer-Encoding: chunked\r\nAccept:")
+            assert got == expected, case
+            continue
         assert got.hex() == case["out_hex"], case
+
+
+def test_strip_hop_by_hop_preserves_chunked_body_framing():
+    request = (
+        b"POST /upload HTTP/1.1\r\nHost: example.com\r\n"
+        b"Transfer-Encoding: chunked\r\nTrailer: X-Checksum\r\n"
+        b"Connection: keep-alive, X-Internal\r\nX-Internal: remove-me\r\n\r\n"
+        b"4\r\nDATA\r\n0\r\nX-Checksum: ok\r\n\r\n"
+    )
+    got = proxy._strip_hop_by_hop(request)
+
+    assert b"Transfer-Encoding: chunked\r\n" in got
+    assert b"Trailer: X-Checksum\r\n" in got
+    assert b"X-Internal" not in got
+    assert got.endswith(b"4\r\nDATA\r\n0\r\nX-Checksum: ok\r\n\r\n")
+
+
+def test_strip_hop_by_hop_keeps_upgrade_handshake_headers():
+    request = (
+        b"GET http://example.com/socket HTTP/1.1\r\nHost: example.com\r\n"
+        b"Connection: Upgrade\r\nUpgrade: websocket\r\n\r\n"
+    )
+    got = proxy._strip_hop_by_hop(request)
+    assert b"Connection: Upgrade\r\n" in got
+    assert b"Upgrade: websocket\r\n" in got
 
 
 def test_http_target_query_without_path():

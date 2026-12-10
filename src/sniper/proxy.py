@@ -129,16 +129,35 @@ def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None):
 
 
 def _strip_hop_by_hop(headers_block):
-    if not headers_block.endswith(b"\r\n\r\n"):
+    header_block, separator, body = headers_block.partition(b"\r\n\r\n")
+    if not separator:
         return headers_block
-    body_split = headers_block[:-4]
+
+    lines = header_block.split(b"\r\n")
+    connection_tokens = set()
+    for line in lines:
+        name, sep, value = line.partition(b":")
+        if sep and name.strip().lower() in (b"connection", b"proxy-connection"):
+            connection_tokens.update(
+                token.strip().lower() for token in value.split(b",") if token.strip())
+
+    # Transfer-Encoding and Trailer remain because the body is forwarded
+    # unchanged. Removing either while passing through chunk framing would
+    # make the upstream parse the request body incorrectly.
+    removed = _HOP_BY_HOP | connection_tokens
+    if b"upgrade" in connection_tokens:
+        # A protocol upgrade needs both headers to reach the upstream. relay()
+        # already forwards the upgraded byte stream in both directions.
+        removed.discard(b"connection")
+        removed.discard(b"upgrade")
+
     out = []
-    for line in body_split.split(b"\r\n"):
+    for line in lines:
         name, sep, _ = line.partition(b":")
-        if sep and name.strip().lower() in _HOP_BY_HOP:
+        if sep and name.strip().lower() in removed:
             continue
         out.append(line)
-    return b"\r\n".join(out) + b"\r\n\r\n"
+    return b"\r\n".join(out) + separator + body
 
 
 def _split_host_port(authority, default_port):

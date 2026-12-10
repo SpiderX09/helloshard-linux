@@ -63,7 +63,7 @@ PLAIN_DNS_SERVERS = [
 
 _HOP_BY_HOP = {
     b"connection", b"keep-alive", b"proxy-authenticate", b"proxy-authorization",
-    b"proxy-connection", b"te", b"trailer", b"transfer-encoding", b"upgrade",
+    b"proxy-connection", b"te", b"upgrade",
 }
 
 _DOH_FRAGMENT_SIZE = 2  # bytes per TCP segment for the DoH ClientHello

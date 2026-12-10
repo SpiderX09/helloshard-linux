@@ -4,6 +4,14 @@ This file records changes to the Linux port. It does not repeat the upstream
 Windows application's release notes. See the [upstream SNIper project](https://github.com/Reuzola/SNIper)
 for its history.
 
+## 1.2.1+linux10 — 2026-12-10
+
+- Preserve chunked HTTP request framing when forwarding plain HTTP proxy
+  requests, and remove headers nominated by `Connection`.
+- Preserve WebSocket upgrade headers through the HTTP proxy.
+- Add regression coverage for chunked bodies, connection-nominated headers,
+  and protocol upgrades.
+
 ## 1.2.1+linux9 — 2026-12-10
 
 - Correctly parse HTTP proxy URLs that have a query but no explicit path.

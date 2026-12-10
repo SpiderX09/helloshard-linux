@@ -19,13 +19,13 @@ The adapter does not require root or change system-wide files. Avoid using it in
 
 ## Install the Debian package
 
-Download `sniper-linux_1.2.1+linux9_all.deb` from the [latest GitHub release](https://github.com/SpiderX09/SNIper-Linux/releases/latest), then install it from Downloads:
+Download `sniper-linux_1.2.1+linux10_all.deb` from the [latest GitHub release](https://github.com/SpiderX09/SNIper-Linux/releases/latest), then install it from Downloads:
 
 ```sh
-sudo apt install "$HOME/Downloads/sniper-linux_1.2.1+linux9_all.deb"
+sudo apt install "$HOME/Downloads/sniper-linux_1.2.1+linux10_all.deb"
 ```
 
-For a package built locally, use `sudo apt install ./dist/sniper-linux_1.2.1+linux9_all.deb` from the project folder.
+For a package built locally, use `sudo apt install ./dist/sniper-linux_1.2.1+linux10_all.deb` from the project folder.
 
 Launch **SNIper** from the Applications menu. Press **Start** to enable the current user's GNOME proxy and **Stop** to restore the previous settings. Remove the package with:
 
