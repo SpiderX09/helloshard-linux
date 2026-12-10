@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="packaging/helloshard.png" alt="HelloShard pixel icon" width="112">
+<img src="packaging/helloshard.png" alt="HelloShard app icon" width="112">
 
 # HelloShard for Linux
 
@@ -14,10 +14,10 @@ HelloShard runs a local HTTP proxy and fragments the TLS ClientHello during conn
 
 ## Install
 
-Download `helloshard-linux_1.2.1+linux12_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then install it:
+Download `helloshard-linux_1.2.1+linux13_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then install it:
 
 ```sh
-sudo apt install "$HOME/Downloads/helloshard-linux_1.2.1+linux12_all.deb"
+sudo apt install "$HOME/Downloads/helloshard-linux_1.2.1+linux13_all.deb"
 ```
 
 Open **HelloShard** from the Applications menu. Press **Start proxy** to enable the proxy for your GNOME session, then **Stop proxy** to restore the previous settings. Remove the app with:

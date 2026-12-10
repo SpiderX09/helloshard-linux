@@ -6,6 +6,12 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 1.2.1+linux13 — 2026-12-10
+
+- Replace the pixel mark with HelloShard's new refracted-signal and shard icon
+  across the app window, launcher, README, and Debian package.
+- Keep the icon transparent and legible at desktop launcher sizes.
+
 ## 1.2.1+linux12 — 2026-12-10
 
 - Rebrand the Linux application and repository as HelloShard, including its

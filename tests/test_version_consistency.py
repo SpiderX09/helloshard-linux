@@ -33,7 +33,7 @@ def test_upstream_engine_version_remains_semantic():
 
 def test_linux_package_version_is_current_everywhere():
     version = _package_version()
-    assert version == "1.2.1+linux12"
+    assert version == "1.2.1+linux13"
     filename = f"helloshard-linux_{version}_all.deb"
     assert filename in _read("README.md")
     assert filename in _read("README-LINUX.md")
@@ -42,13 +42,12 @@ def test_linux_package_version_is_current_everywhere():
     assert releases and releases[0] == version
 
 
-def test_pixel_icon_is_bundled_as_a_crisp_256px_png():
+def test_app_icon_is_bundled_as_a_transparent_256px_png():
     with open(os.path.join(_ROOT, "packaging", "helloshard.png"), "rb") as icon:
-        data = icon.read(24)
+        data = icon.read(26)
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     assert struct.unpack(">II", data[16:24]) == (256, 256)
-    svg = _read("packaging", "helloshard-icon.svg")
-    assert 'shape-rendering="crispEdges"' in svg
+    assert data[25] == 6  # PNG truecolor with alpha channel.
 
 
 def test_doh_requests_identify_the_upstream_engine_version(monkeypatch):
