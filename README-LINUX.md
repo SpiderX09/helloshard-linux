@@ -19,10 +19,10 @@ The adapter does not require root or change system-wide files. Avoid using it in
 
 ## Install the Debian package
 
-Download `helloshard-linux_1.2.1+linux13_all.deb` from the [latest GitHub release](https://github.com/SpiderX09/helloshard-linux/releases/latest), then install it from Downloads:
+Download `helloshard-linux_1.2.1+linux14_all.deb` from the [latest GitHub release](https://github.com/SpiderX09/helloshard-linux/releases/latest), then install it from Downloads:
 
 ```sh
-sudo apt install "$HOME/Downloads/helloshard-linux_1.2.1+linux13_all.deb"
+sudo apt install "$HOME/Downloads/helloshard-linux_1.2.1+linux14_all.deb"
 ```
 
 This package replaces the old `sniper-linux` package and preserves saved settings. Launch **HelloShard** from the Applications menu. Press **Start proxy** to enable the current user's GNOME proxy and **Stop proxy** to restore the previous settings. Remove it with:

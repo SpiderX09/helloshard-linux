@@ -6,6 +6,12 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 1.2.1+linux14 — 2026-12-10
+
+- Add a clean scalable SVG master for the selected HelloShard mark.
+- Use a pre-rendered, antialiased 48 px header icon instead of Tk's coarse pixel
+  subsampling; keep the SVG available to the desktop icon theme and README.
+
 ## 1.2.1+linux13 — 2026-12-10
 
 - Replace the pixel mark with HelloShard's new refracted-signal and shard icon

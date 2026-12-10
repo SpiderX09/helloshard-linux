@@ -3,9 +3,11 @@ set -euo pipefail
 
 PROJECT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 ICON_SOURCE="$PROJECT_DIR/packaging/helloshard.png"
+SVG_ICON_SOURCE="$PROJECT_DIR/packaging/helloshard.svg"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 APP_DIR="$DATA_HOME/applications"
 ICON_DIR="$DATA_HOME/icons/hicolor/256x256/apps"
+SCALABLE_ICON_DIR="$DATA_HOME/icons/hicolor/scalable/apps"
 DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
 APP_LAUNCHER="$APP_DIR/helloshard.desktop"
 
@@ -21,8 +23,9 @@ for name in sys.argv[1:]:
         Path(name).unlink(missing_ok=True)
 PY
 
-mkdir -p "$APP_DIR" "$ICON_DIR"
+mkdir -p "$APP_DIR" "$ICON_DIR" "$SCALABLE_ICON_DIR"
 install -m 0644 "$ICON_SOURCE" "$ICON_DIR/helloshard.png"
+install -m 0644 "$SVG_ICON_SOURCE" "$SCALABLE_ICON_DIR/helloshard.svg"
 
 cat > "$APP_LAUNCHER" <<EOF
 [Desktop Entry]

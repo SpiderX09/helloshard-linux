@@ -30,7 +30,8 @@ mkdir -p "$ROOT/DEBIAN" \
          "$ROOT/usr/lib/helloshard-linux/packaging" \
          "$ROOT/usr/bin" \
          "$ROOT/usr/share/applications" \
-         "$ROOT/usr/share/icons/hicolor/256x256/apps"
+         "$ROOT/usr/share/icons/hicolor/256x256/apps" \
+         "$ROOT/usr/share/icons/hicolor/scalable/apps"
 install -m 0644 "$CONTROL_FILE" "$ROOT/DEBIAN/control"
 python3 - "$PROJECT_DIR/src" "$ROOT/usr/lib/helloshard-linux/src" <<'PY'
 import shutil
@@ -46,8 +47,12 @@ install -m 0644 "$PROJECT_DIR/LICENSE" "$ROOT/usr/lib/helloshard-linux/LICENSE"
 install -m 0644 "$PROJECT_DIR/README-LINUX.md" "$ROOT/usr/lib/helloshard-linux/README-LINUX.md"
 install -m 0644 "$PROJECT_DIR/packaging/helloshard.png" \
     "$ROOT/usr/lib/helloshard-linux/packaging/helloshard.png"
+install -m 0644 "$PROJECT_DIR/packaging/helloshard-header.png" \
+    "$ROOT/usr/lib/helloshard-linux/packaging/helloshard-header.png"
 install -m 0644 "$PROJECT_DIR/packaging/helloshard.png" \
     "$ROOT/usr/share/icons/hicolor/256x256/apps/helloshard.png"
+install -m 0644 "$PROJECT_DIR/packaging/helloshard.svg" \
+    "$ROOT/usr/share/icons/hicolor/scalable/apps/helloshard.svg"
 
 cat > "$ROOT/usr/bin/helloshard" <<'EOF'
 #!/bin/sh

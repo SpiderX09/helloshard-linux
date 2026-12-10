@@ -8,7 +8,7 @@ import time
 import queue
 import atexit
 
-from helloshard.resources import ICON_PNG_PATH
+from helloshard.resources import HEADER_ICON_PNG_PATH, ICON_PNG_PATH
 from helloshard.server import ProxyServer
 from helloshard.linuxproxy import UnrecordableProxyValue
 from helloshard.logformat import friendly_format
@@ -263,9 +263,9 @@ class App(tk.Tk):
         hdr.grid_columnconfigure(0, weight=1)
         inner_h = tk.Frame(hdr, bg=C["surface"])
         inner_h.grid(row=0, column=0, padx=22, pady=(14, 12), sticky="w")
-        if ICON_PNG_PATH:
+        if HEADER_ICON_PNG_PATH:
             try:
-                self._header_icon = tk.PhotoImage(file=ICON_PNG_PATH).subsample(7, 7)
+                self._header_icon = tk.PhotoImage(file=HEADER_ICON_PNG_PATH)
                 tk.Label(inner_h, image=self._header_icon, bg=C["surface"]
                          ).grid(row=0, column=0, rowspan=2, padx=(0, 12), sticky="w")
             except tk.TclError:
