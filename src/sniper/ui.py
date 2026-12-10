@@ -66,12 +66,11 @@ TOOLTIPS = {
         "If connections are refused or reset, try 1.\n"
         "If performance is slow on non-blocked sites, try 4 or 8."
     ),
-    "no_doh": (
-        "Disable DNS-over-HTTPS and use the system DNS instead.\n\n"
-        "Default: off (DoH is active). Keep DoH on — it bypasses DNS poisoning.\n"
-        "If DoH fails on your network, the proxy automatically falls back to\n"
-        "plain UDP DNS aimed at public resolvers before touching system DNS.\n"
-        "Enable this only if you specifically want to use system DNS."
+    "secure_dns": (
+        "Send DNS lookups through DNS-over-HTTPS.\n\n"
+        "When enabled with no custom URL, SNIper tries its built-in secure DNS\n"
+        "resolvers, then public DNS if those endpoints cannot be reached.\n"
+        "Turn it off to use the DNS resolver configured by your system."
     ),
     "doh_url": (
         "Optional custom DNS-over-HTTPS endpoint. Leave blank to use SNIper's "
@@ -99,8 +98,12 @@ class Tooltip:
         widget.bind("<Leave>", self._hide)
 
     def _show(self, _=None):
+        if self.tw is not None and self.tw.winfo_exists():
+            return
         x = self.widget.winfo_rootx() + 22
         y = self.widget.winfo_rooty() + 22
+        x = min(x, self.widget.winfo_screenwidth() - 360)
+        y = min(y, self.widget.winfo_screenheight() - 140)
         self.tw = tk.Toplevel(self.widget)
         self.tw.wm_overrideredirect(True)
         self.tw.wm_geometry(f"+{x}+{y}")
@@ -165,7 +168,7 @@ class App(tk.Tk):
         self.proxy.recover()
         self._build()
         self._linux_autosave_after = None
-        for var in (self._port_var, self._frag_var, self._nodoh_var,
+        for var in (self._port_var, self._frag_var, self._doh_var,
                     self._verbose_var, self._doh_url_var):
             var.trace_add("write", self._schedule_linux_settings_save)
 
@@ -259,12 +262,21 @@ class App(tk.Tk):
         hdr.grid(row=0, column=0, sticky="ew")
         hdr.grid_columnconfigure(0, weight=1)
         inner_h = tk.Frame(hdr, bg=C["surface"])
-        inner_h.grid(row=0, column=0, padx=22, pady=(16, 14), sticky="w")
-        tk.Label(inner_h, text="SNIper",
+        inner_h.grid(row=0, column=0, padx=22, pady=(14, 12), sticky="w")
+        if ICON_PNG_PATH:
+            try:
+                self._header_icon = tk.PhotoImage(file=ICON_PNG_PATH).subsample(7, 7)
+                tk.Label(inner_h, image=self._header_icon, bg=C["surface"]
+                         ).grid(row=0, column=0, rowspan=2, padx=(0, 12), sticky="w")
+            except tk.TclError:
+                self._header_icon = None
+        title_block = tk.Frame(inner_h, bg=C["surface"])
+        title_block.grid(row=0, column=1, sticky="w")
+        tk.Label(title_block, text="SNIper",
                  font=FONT_TITLE, bg=C["surface"], fg=C["text"]
                  ).grid(row=0, column=0, sticky="w")
-        tk.Label(inner_h,
-                 text="GNOME desktop proxy  ·  per-user settings  ·  no admin required",
+        tk.Label(title_block,
+                 text="A small GNOME proxy that fragments TLS handshakes",
                  font=FONT_SUB, bg=C["surface"], fg=C["muted"]
                  ).grid(row=1, column=0, sticky="w", pady=(2, 0))
 
@@ -289,7 +301,7 @@ class App(tk.Tk):
 
         self._port_var     = tk.IntVar(value=initial["port"])
         self._frag_var     = tk.IntVar(value=initial["fragment"])
-        self._nodoh_var    = tk.BooleanVar(value=initial["no_doh"])
+        self._doh_var      = tk.BooleanVar(value=not initial["no_doh"])
         self._verbose_var  = tk.BooleanVar(value=initial["verbose"])
         self._doh_url_var  = tk.StringVar(value=load_custom_doh_url())
         self._stored_settings = stored
@@ -298,7 +310,7 @@ class App(tk.Tk):
         cfg = [
             ("port",        "Port",               self._port_var,     "int"),
             ("fragment",    "Fragment size",      self._frag_var,     "int"),
-            ("no_doh",      "Disable DoH",        self._nodoh_var,    "bool"),
+            ("secure_dns",  "Use secure DNS (DoH)", self._doh_var,     "bool"),
             ("verbose",     "Verbose logging",    self._verbose_var,  "bool"),
         ]
         cfg.append(("doh_url", "Custom DoH URL", self._doh_url_var, "str"))
@@ -344,7 +356,7 @@ class App(tk.Tk):
         bar.grid(row=0, column=0)
 
         self._btn = HoverButton(
-            bar, text="▶  Start",
+            bar, text="Start proxy",
             bg=C["ok"], fg=C["bg"], hover_bg=C["ok_hov"],
             font=FONT_UI_B, padx=30, pady=10,
             command=self._toggle,
@@ -439,9 +451,9 @@ class App(tk.Tk):
             return
 
         doh_url = self._doh_url_var.get().strip()
-        if doh_url and self._nodoh_var.get():
+        if doh_url and not self._doh_var.get():
             self._append_friendly(
-                "ERROR", "Uncheck Disable DoH to use a custom secure DNS endpoint.")
+                "ERROR", "Turn on secure DNS to use the custom DoH endpoint.")
             return
 
         # Save now rather than only on exit, so the values survive even if
@@ -449,7 +461,7 @@ class App(tk.Tk):
         self._save_settings()
 
         try:
-            self.proxy.start(port, frag, not self._nodoh_var.get(),
+            self.proxy.start(port, frag, self._doh_var.get(),
                              doh_url=doh_url)
         except ValueError as e:
             self._append_friendly("ERROR", str(e))
@@ -463,7 +475,7 @@ class App(tk.Tk):
 
         for w in self._rows:
             w.config(state="disabled")
-        self._btn.config(text="■  Stop")
+        self._btn.config(text="Stop proxy")
         self._btn.set_bg(C["danger"], C["danger_hov"])
         self._status_dot.config(fg=C["ok"])
         self._status_text.config(text="Running", fg=C["ok"])
@@ -478,7 +490,7 @@ class App(tk.Tk):
     def _after_stop(self):
         for w in self._rows:
             w.config(state="normal")
-        self._btn.config(text="▶  Start", state="normal")
+        self._btn.config(text="Start proxy", state="normal")
         self._btn.set_bg(C["ok"], C["ok_hov"])
         self._status_dot.config(fg=C["danger"])
         self._status_text.config(text="Stopped", fg=C["text_dim"])
@@ -495,12 +507,16 @@ class App(tk.Tk):
         values = {}
         for name, var in (("port",     self._port_var),
                           ("fragment", self._frag_var),
-                          ("no_doh",   self._nodoh_var),
+                          ("secure_dns", self._doh_var),
                           ("verbose",  self._verbose_var)):
             try:
                 values[name] = var.get()
             except (tk.TclError, ValueError, OverflowError):
                 values[name] = None
+        if values.get("secure_dns") is not None:
+            values["no_doh"] = not values.pop("secure_dns")
+        else:
+            values.pop("secure_dns", None)
         return values
 
     def _save_settings(self, quiet=False):

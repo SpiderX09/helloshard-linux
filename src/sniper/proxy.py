@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import socket
 import threading
+import time
 
-from sniper.config import BUFFER, CONNECT_TIMEOUT, _HOP_BY_HOP
+from sniper.config import BUFFER, CONNECT_TIMEOUT, REQUEST_HEADER_TIMEOUT, _HOP_BY_HOP
 from sniper.dns import resolve_doh
 
 # Target names that reach SNIper's own listening socket on 127.0.0.1.
@@ -263,11 +264,30 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None):
     """Serve one client connection and refuse loops back to our own port."""
     try:
         raw = b""
+        header_deadline = time.monotonic() + REQUEST_HEADER_TIMEOUT
         while b"\r\n\r\n" not in raw:
+            remaining = header_deadline - time.monotonic()
+            if remaining <= 0:
+                try:
+                    client.sendall(
+                        b"HTTP/1.1 408 Request Timeout\r\n"
+                        b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+                except OSError:
+                    pass
+                return
+            client.settimeout(remaining)
             c = client.recv(BUFFER)
             if not c: return
             raw += c
-            if len(raw) > 65536: return
+            if len(raw) > 65536:
+                try:
+                    client.sendall(
+                        b"HTTP/1.1 431 Request Header Fields Too Large\r\n"
+                        b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+                except OSError:
+                    pass
+                return
+        client.settimeout(None)
         hb, _, body = raw.partition(b"\r\n\r\n")
         lines = hb.split(b"\r\n")
         parts = lines[0].decode(errors="replace").split(" ", 2)

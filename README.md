@@ -14,10 +14,10 @@ SNIper runs a local proxy on your computer and splits the TLS ClientHello into s
 
 ## Install
 
-Download `sniper-linux_1.2.1+linux10_all.deb` from [Releases](https://github.com/SpiderX09/SNIper-Linux/releases/latest), then install it:
+Download `sniper-linux_1.2.1+linux11_all.deb` from [Releases](https://github.com/SpiderX09/SNIper-Linux/releases/latest), then install it:
 
 ```sh
-sudo apt install "$HOME/Downloads/sniper-linux_1.2.1+linux10_all.deb"
+sudo apt install "$HOME/Downloads/sniper-linux_1.2.1+linux11_all.deb"
 ```
 
 Open **SNIper** from the Applications menu. Press **Start** to enable the proxy for your GNOME session, then **Stop** to restore the previous settings. Remove it with:

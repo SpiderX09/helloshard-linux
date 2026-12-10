@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import queue
 import re
+import struct
 import subprocess
 import sys
 
@@ -32,13 +33,22 @@ def test_upstream_engine_version_remains_semantic():
 
 def test_linux_package_version_is_current_everywhere():
     version = _package_version()
-    assert version == "1.2.1+linux10"
+    assert version == "1.2.1+linux11"
     filename = f"sniper-linux_{version}_all.deb"
     assert filename in _read("README.md")
     assert filename in _read("README-LINUX.md")
     changelog = _read("CHANGELOG.md")
     releases = re.findall(r"^## (\d+\.\d+\.\d+\+linux\d+)\b", changelog, re.MULTILINE)
     assert releases and releases[0] == version
+
+
+def test_pixel_icon_is_bundled_as_a_crisp_256px_png():
+    with open(os.path.join(_ROOT, "packaging", "sniper.png"), "rb") as icon:
+        data = icon.read(24)
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", data[16:24]) == (256, 256)
+    svg = _read("packaging", "sniper-icon.svg")
+    assert 'shape-rendering="crispEdges"' in svg
 
 
 def test_doh_requests_identify_the_upstream_engine_version(monkeypatch):

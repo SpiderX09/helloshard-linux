@@ -4,6 +4,18 @@ This file records changes to the Linux port. It does not repeat the upstream
 Windows application's release notes. See the [upstream SNIper project](https://github.com/Reuzola/SNIper)
 for its history.
 
+## 1.2.1+linux11 — 2026-12-10
+
+- Replace the launcher icon with a crisp pixel-style SNIper mark and show it
+  in the app header.
+- Make the DNS control state its enabled behavior directly and improve the
+  start/stop labels.
+- Bound incomplete proxy request headers and reject oversized headers with
+  HTTP 431.
+- Restrict UDP DNS replies to the selected resolver, use unpredictable query
+  IDs, and validate response/question flags.
+- Prevent duplicate tooltips and keep them within the visible screen.
+
 ## 1.2.1+linux10 — 2026-12-10
 
 - Preserve chunked HTTP request framing when forwarding plain HTTP proxy

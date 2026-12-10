@@ -14,7 +14,7 @@ import ssl
 import time
 import threading
 import struct
-import random
+import secrets
 from collections import OrderedDict
 from urllib.parse import urlsplit
 
@@ -306,7 +306,8 @@ def _parse_dns_response(buf, expected_tid, want_type=_DNS_TYPE_A):
     if len(buf) < 12:
         return fail
     tid, flags, qd, an, ns, _ar = struct.unpack(">HHHHHH", buf[:12])
-    if tid != expected_tid:
+    if (tid != expected_tid or not flags & 0x8000
+            or flags & 0x7800 or qd != 1):
         return fail
     rcode = flags & 0x000F
     if rcode == 3:
@@ -316,9 +317,13 @@ def _parse_dns_response(buf, expected_tid, want_type=_DNS_TYPE_A):
     else:
         return fail                  # SERVFAIL, REFUSED, ... — not an answer
     off = 12
-    for _ in range(qd):
-        off = _skip_name(buf, off)
-        off += 4
+    off = _skip_name(buf, off)
+    if off + 4 > len(buf):
+        return fail
+    question_type, question_class = struct.unpack(">HH", buf[off:off + 4])
+    if question_type != want_type or question_class != 1:
+        return fail
+    off += 4
     # Walk answers — skip CNAMEs and unrelated types, return first match.
     # (Walked even for NXDOMAIN, which may carry CNAME answers, so that
     # `off` lands on the authority section for the SOA scan below.)
@@ -347,14 +352,18 @@ def _parse_dns_response(buf, expected_tid, want_type=_DNS_TYPE_A):
 
 def _udp_dns_query(hostname, server_ip, qtype=_DNS_TYPE_A, timeout=UDP_DNS_TIMEOUT):
     """Send one A/AAAA query over UDP/53; returns a _parse_dns_response tuple."""
-    tid = random.randint(0, 0xFFFF)
+    tid = secrets.randbits(16)
     pkt = _build_dns_query(hostname, tid, qtype)
     family = socket.AF_INET6 if ":" in server_ip else socket.AF_INET
     s = socket.socket(family, socket.SOCK_DGRAM)
     try:
         s.settimeout(timeout)
-        s.sendto(pkt, (server_ip, 53))
-        resp, _addr = s.recvfrom(2048)
+        # A connected UDP socket accepts datagrams only from this resolver.
+        # recvfrom() without checking its sender lets a local process inject a
+        # forged DNS answer into the lookup.
+        s.connect((server_ip, 53))
+        s.send(pkt)
+        resp = s.recv(2048)
     except OSError:
         return _DNS_TRANSPORT_FAIL, None
     finally:
@@ -398,7 +407,7 @@ def _resolve_via_public_udp(hostname, log_q, qtype=_DNS_TYPE_A, deadline=None):
 
 def _tcp_dns_query(hostname, server_ip, qtype=_DNS_TYPE_A, timeout=UDP_DNS_TIMEOUT):
     """Send one A/AAAA query over TCP/53; returns a _parse_dns_response tuple."""
-    tid = random.randint(0, 0xFFFF)
+    tid = secrets.randbits(16)
     pkt = _build_dns_query(hostname, tid, qtype)
     framed = struct.pack(">H", len(pkt)) + pkt
 

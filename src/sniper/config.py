@@ -8,6 +8,7 @@ from __future__ import annotations
 
 BUFFER          = 32768
 CONNECT_TIMEOUT = 10
+REQUEST_HEADER_TIMEOUT = 15.0
 DOH_TIMEOUT     = 4
 UDP_DNS_TIMEOUT = 2.0
 RESOLVE_BUDGET  = 3.0     # seconds — wall-clock cap for resolving ONE name
