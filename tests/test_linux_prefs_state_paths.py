@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sniper import linuxprefs, linuxproxy
+from helloshard import linuxprefs, linuxproxy
 
 
 def test_state_home_uses_xdg_only_for_absolute_path(tmp_path):

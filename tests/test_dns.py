@@ -1,15 +1,15 @@
-"""Behavioral-equivalence tests for sniper.dns.
+"""Behavioral-equivalence tests for helloshard.dns.
 
 The exact same input battery recorded in tests/_golden.json (generated from
 the original CLI core before the refactor) is re-run against the migrated
-sniper.dns functions. Any mismatch means logic drifted during the move.
+helloshard.dns functions. Any mismatch means logic drifted during the move.
 """
 from __future__ import annotations
 
 import json
 import os
 
-import sniper.dns as dns
+import helloshard.dns as dns
 
 _GOLDEN = json.load(open(
     os.path.join(os.path.dirname(__file__), "_golden.json"), encoding="ascii"))

@@ -4,7 +4,7 @@ resort. Also holds the DNS packet builder/parser, the positive/negative
 caches and the address-family routing probe.
 
 Logic is unchanged from the original embedded proxy core; only the shared
-constants now come from sniper.config.
+constants now come from helloshard.config.
 """
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ import secrets
 from collections import OrderedDict
 from urllib.parse import urlsplit
 
-from sniper import __version__
-from sniper.config import (
+from helloshard import __version__
+from helloshard.config import (
     DOH_SERVERS,
     PLAIN_DNS_SERVERS,
     DOH_TIMEOUT,
@@ -42,7 +42,7 @@ def _is_ip(h):
 
 # Sent with every DoH request. Built from the package version, so a release
 # never ships an old version number here.
-_DOH_USER_AGENT = "Mozilla/5.0 SNIper/" + __version__
+_DOH_USER_AGENT = "Mozilla/5.0 HelloShard/" + __version__
 
 _doh_ssl_ctx = ssl.create_default_context()
 try:

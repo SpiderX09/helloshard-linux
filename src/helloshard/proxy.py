@@ -1,9 +1,9 @@
 """Per-connection handling: connect to the remote, fragment the ClientHello,
 relay bytes, and parse the HTTP/CONNECT request line.
 
-Requests addressed to SNIper itself are answered here and never proxied. A
-proxy request aimed back at SNIper's own port is refused with 508 instead of
-connecting SNIper to itself.
+Requests addressed to HelloShard itself are answered here and never proxied. A
+proxy request aimed back at HelloShard's own port is refused with 508 instead of
+connecting HelloShard to itself.
 """
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ import socket
 import threading
 import time
 
-from sniper.config import BUFFER, CONNECT_TIMEOUT, REQUEST_HEADER_TIMEOUT, _HOP_BY_HOP
-from sniper.dns import resolve_doh
+from helloshard.config import BUFFER, CONNECT_TIMEOUT, REQUEST_HEADER_TIMEOUT, _HOP_BY_HOP
+from helloshard.dns import resolve_doh
 
-# Target names that reach SNIper's own listening socket on 127.0.0.1.
+# Target names that reach HelloShard's own listening socket on 127.0.0.1.
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
 
 _NOT_FOUND = (b"HTTP/1.1 404 Not Found\r\n"
@@ -247,15 +247,15 @@ def handle_http(client, method, url, headers, use_doh, log_q, doh_url=None):
 
 
 def _is_own_port(host, port, listen_port):
-    """True if host:port is SNIper's own listening socket. Proxying such a
-    request would only connect SNIper to itself, eating a connection slot
+    """True if host:port is HelloShard's own listening socket. Proxying such a
+    request would only connect HelloShard to itself, eating a connection slot
     per hop. Other loopback ports are proxied as usual."""
     return (listen_port is not None and port == listen_port
             and host.lower() in _LOOPBACK_HOSTS)
 
 
 def _refuse_loop(client, log_q):
-    log_q.put(("WARNING", "Refused a request to SNIper's own port (loop)."))
+    log_q.put(("WARNING", "Refused a request to HelloShard's own port (loop)."))
     try: client.sendall(_LOOP_DETECTED)
     except OSError: pass
 
@@ -297,7 +297,7 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None):
         method, url = parts[0], parts[1]
         rh = b"\r\n".join(lines[1:]) + b"\r\n\r\n"
         if url.startswith("/"):
-            # Origin-form: a request to SNIper, never one to proxy. (Passed
+            # Origin-form: a request to HelloShard, never one to proxy. (Passed
             # on, it would try to resolve an empty host.)
             try: client.sendall(_NOT_FOUND)
             except OSError: pass

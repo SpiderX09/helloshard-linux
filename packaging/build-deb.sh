@@ -5,7 +5,7 @@ PROJECT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 DEST_DIR="${1:-$PROJECT_DIR/dist}"
 CONTROL_FILE="$PROJECT_DIR/packaging/debian/control"
 VERSION="$(sed -n 's/^Version: //p' "$CONTROL_FILE")"
-PACKAGE="sniper-linux_${VERSION}_all.deb"
+PACKAGE="helloshard-linux_${VERSION}_all.deb"
 
 if ! command -v dpkg-deb >/dev/null 2>&1; then
     printf 'dpkg-deb is required to build this package.\n' >&2
@@ -26,13 +26,13 @@ trap cleanup EXIT
 
 ROOT="$BUILD_ROOT/root"
 mkdir -p "$ROOT/DEBIAN" \
-         "$ROOT/usr/lib/sniper-linux" \
-         "$ROOT/usr/lib/sniper-linux/packaging" \
+         "$ROOT/usr/lib/helloshard-linux" \
+         "$ROOT/usr/lib/helloshard-linux/packaging" \
          "$ROOT/usr/bin" \
          "$ROOT/usr/share/applications" \
          "$ROOT/usr/share/icons/hicolor/256x256/apps"
 install -m 0644 "$CONTROL_FILE" "$ROOT/DEBIAN/control"
-python3 - "$PROJECT_DIR/src" "$ROOT/usr/lib/sniper-linux/src" <<'PY'
+python3 - "$PROJECT_DIR/src" "$ROOT/usr/lib/helloshard-linux/src" <<'PY'
 import shutil
 import sys
 from pathlib import Path
@@ -42,38 +42,38 @@ shutil.copytree(
     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
 )
 PY
-install -m 0644 "$PROJECT_DIR/LICENSE" "$ROOT/usr/lib/sniper-linux/LICENSE"
-install -m 0644 "$PROJECT_DIR/README-LINUX.md" "$ROOT/usr/lib/sniper-linux/README-LINUX.md"
-install -m 0644 "$PROJECT_DIR/packaging/sniper.png" \
-    "$ROOT/usr/lib/sniper-linux/packaging/sniper.png"
-install -m 0644 "$PROJECT_DIR/packaging/sniper.png" \
-    "$ROOT/usr/share/icons/hicolor/256x256/apps/sniper.png"
+install -m 0644 "$PROJECT_DIR/LICENSE" "$ROOT/usr/lib/helloshard-linux/LICENSE"
+install -m 0644 "$PROJECT_DIR/README-LINUX.md" "$ROOT/usr/lib/helloshard-linux/README-LINUX.md"
+install -m 0644 "$PROJECT_DIR/packaging/helloshard.png" \
+    "$ROOT/usr/lib/helloshard-linux/packaging/helloshard.png"
+install -m 0644 "$PROJECT_DIR/packaging/helloshard.png" \
+    "$ROOT/usr/share/icons/hicolor/256x256/apps/helloshard.png"
 
-cat > "$ROOT/usr/bin/sniper-linux" <<'EOF'
+cat > "$ROOT/usr/bin/helloshard" <<'EOF'
 #!/bin/sh
-exec /usr/bin/python3 /usr/lib/sniper-linux/src/run_sniper.py "$@"
+exec /usr/bin/python3 /usr/lib/helloshard-linux/src/run_helloshard.py "$@"
 EOF
-chmod 0755 "$ROOT/usr/bin/sniper-linux"
+chmod 0755 "$ROOT/usr/bin/helloshard"
 
-cat > "$ROOT/usr/share/applications/sniper.desktop" <<'EOF'
+cat > "$ROOT/usr/share/applications/helloshard.desktop" <<'EOF'
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=SNIper
+Name=HelloShard
 Comment=Start or stop the local GNOME proxy
-Exec=/usr/bin/sniper-linux
-TryExec=/usr/bin/sniper-linux
-Icon=sniper
+Exec=/usr/bin/helloshard
+TryExec=/usr/bin/helloshard
+Icon=helloshard
 Terminal=false
 Categories=Network;
 StartupNotify=true
-StartupWMClass=sniper
+StartupWMClass=helloshard
 EOF
-chmod 0644 "$ROOT/usr/share/applications/sniper.desktop"
+chmod 0644 "$ROOT/usr/share/applications/helloshard.desktop"
 
 find "$ROOT" -type d -exec chmod 0755 {} +
 find "$ROOT" -type f -exec chmod 0644 {} +
-chmod 0755 "$ROOT/usr/bin/sniper-linux"
+chmod 0755 "$ROOT/usr/bin/helloshard"
 
 dpkg-deb --build --root-owner-group "$ROOT" "$BUILD_ROOT/$PACKAGE"
 install -m 0644 "$BUILD_ROOT/$PACKAGE" "$DEST_DIR/$PACKAGE"

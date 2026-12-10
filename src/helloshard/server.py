@@ -7,10 +7,10 @@ import threading
 import queue
 import time
 
-from sniper.config import MAX_CONNECTIONS
-from sniper.proxy import handle_client
-from sniper.dns import validate_custom_doh_url
-from sniper.linuxproxy import (
+from helloshard.config import MAX_CONNECTIONS
+from helloshard.proxy import handle_client
+from helloshard.dns import validate_custom_doh_url
+from helloshard.linuxproxy import (
     UnrecordableProxyValue, proxy_enable, proxy_restore, recover_orphaned_proxy,
 )
 
@@ -73,7 +73,7 @@ class ProxyServer:
         Runs once at startup, before any new session, so merely opening the app
         undoes a proxy left behind by a prior force-kill / power-loss / shutdown.
         Footprint-gated: the genuine baseline is put back only when the live
-        proxy is still exactly what SNIper applied; if the user changed it
+        proxy is still exactly what HelloShard applied; if the user changed it
         between the crash and this launch, that change is left in place. A clean
         state is a no-op and logs nothing (no false recovery).
         """

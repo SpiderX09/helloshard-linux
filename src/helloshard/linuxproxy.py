@@ -1,9 +1,9 @@
 """Per-user GNOME proxy control for the Linux port.
 
 The adapter uses ``gsettings`` and changes only the current GNOME user. Before
-applying SNIper's localhost proxy it records the exact values it will touch in
+applying HelloShard's localhost proxy it records the exact values it will touch in
 XDG_STATE_HOME. Restore is footprint-aware: a key is put back only when it
-still contains the value SNIper applied, so a user's later edit is preserved.
+still contains the value HelloShard applied, so a user's later edit is preserved.
 
 The adapter supports GNOME sessions and deliberately does not modify proxy
 settings at import time.
@@ -58,7 +58,7 @@ def _ensure_gnome():
     if not sys.platform.startswith("linux"):
         raise RuntimeError("The GNOME proxy adapter is available on Linux only.")
     if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
-        raise RuntimeError("No desktop D-Bus session was found; open SNIper from your Ubuntu desktop.")
+        raise RuntimeError("No desktop D-Bus session was found; open HelloShard from your Ubuntu desktop.")
     desktops = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().replace(";", ":").split(":")
     if "gnome" not in desktops:
         raise RuntimeError("This first Linux version supports GNOME desktop sessions only.")
@@ -96,9 +96,9 @@ def _read_baseline():
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as exc:
-        raise RuntimeError(f"Cannot read SNIper's GNOME proxy recovery file: {exc}") from exc
+        raise RuntimeError(f"Cannot read HelloShard's GNOME proxy recovery file: {exc}") from exc
     if not isinstance(data, dict) or data.get("version") != _VERSION:
-        raise RuntimeError("SNIper found an unknown GNOME proxy recovery file and left settings untouched.")
+        raise RuntimeError("HelloShard found an unknown GNOME proxy recovery file and left settings untouched.")
     return data
 
 
@@ -180,12 +180,12 @@ def _restore_locked():
     original = data.get("original", {})
     applied = data.get("applied", {})
     if not isinstance(original, dict) or not isinstance(applied, dict):
-        raise RuntimeError("SNIper's GNOME proxy recovery file is incomplete; settings were left untouched.")
+        raise RuntimeError("HelloShard's GNOME proxy recovery file is incomplete; settings were left untouched.")
     changed = False
     for schema, key in _TOUCH:
         ident = f"{schema}|{key}"
         if ident not in original or ident not in applied:
-            raise RuntimeError("SNIper's GNOME proxy recovery file is incomplete; settings were left untouched.")
+            raise RuntimeError("HelloShard's GNOME proxy recovery file is incomplete; settings were left untouched.")
         live = _get(schema, key)
         if live == applied[ident]:
             _set(schema, key, original[ident])

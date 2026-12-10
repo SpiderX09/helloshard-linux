@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import os
 
-from sniper import linuxsettings
-from sniper.settings import default_settings
+from helloshard import linuxsettings
+from helloshard.settings import default_settings
 
 
 def _use_config_dir(tmp_path, monkeypatch):

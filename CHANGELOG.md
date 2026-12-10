@@ -2,12 +2,22 @@
 
 This file records changes to the Linux port. It does not repeat the upstream
 Windows application's release notes. See the [upstream SNIper project](https://github.com/Reuzola/SNIper)
-for its history.
+for its history. The Linux application has been rebranded from SNIper to
+HelloShard; saved preferences and proxy recovery files retain their old paths
+to keep existing installations working.
+
+## 1.2.1+linux12 — 2026-12-10
+
+- Rebrand the Linux application and repository as HelloShard, including its
+  Python package, desktop launcher, command, Debian package, and pixel icon.
+- Replace the old Debian package on installation while preserving user
+  settings and interrupted-session proxy recovery.
+- Keep the upstream SNIper attribution and MIT license.
 
 ## 1.2.1+linux11 — 2026-12-10
 
-- Replace the launcher icon with a crisp pixel-style SNIper mark and show it
-  in the app header.
+- Replace the launcher icon with a crisp pixel-style mark and show it in the
+  app header.
 - Make the DNS control state its enabled behavior directly and improve the
   start/stop labels.
 - Bound incomplete proxy request headers and reject oversized headers with
@@ -65,4 +75,4 @@ for its history.
 Linux package revisions `1.2.1+linux1` through `1.2.1+linux4` delivered the
 initial Ubuntu GNOME port and subsequent packaging and documentation fixes.
 Their source history is available in the repository commits and their package
-assets are listed on the [Releases page](https://github.com/SpiderX09/SNIper-Linux/releases).
+assets are listed on the [Releases page](https://github.com/SpiderX09/helloshard-linux/releases).

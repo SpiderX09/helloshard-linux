@@ -1,4 +1,4 @@
-"""Unit tests for sniper.logformat.friendly_format.
+"""Unit tests for helloshard.logformat.friendly_format.
 
 Feeds representative raw proxy events through friendly_format and asserts the
 mapped (level, text), or None for suppressed lines. Also confirms the ordering
@@ -7,7 +7,7 @@ generic "Could not connect" pattern, since they share its prefix.
 """
 from __future__ import annotations
 
-from sniper.logformat import friendly_format
+from helloshard.logformat import friendly_format
 
 
 def test_started_doh_on():

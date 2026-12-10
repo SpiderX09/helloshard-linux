@@ -8,8 +8,8 @@ import threading
 
 import pytest
 
-import sniper.server as server_module
-from sniper.server import ProxyServer
+import helloshard.server as server_module
+from helloshard.server import ProxyServer
 
 
 @pytest.fixture

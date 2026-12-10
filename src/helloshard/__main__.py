@@ -1,7 +1,7 @@
-"""Enable ``python -m sniper``."""
+"""Enable ``python -m helloshard``."""
 from __future__ import annotations
 
-from sniper.app import main
+from helloshard.app import main
 
 if __name__ == "__main__":
     main()

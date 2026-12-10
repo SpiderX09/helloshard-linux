@@ -2,35 +2,47 @@
 set -euo pipefail
 
 PROJECT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-ICON_SOURCE="$PROJECT_DIR/packaging/sniper.png"
+ICON_SOURCE="$PROJECT_DIR/packaging/helloshard.png"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 APP_DIR="$DATA_HOME/applications"
 ICON_DIR="$DATA_HOME/icons/hicolor/256x256/apps"
 DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
-APP_LAUNCHER="$APP_DIR/sniper.desktop"
+APP_LAUNCHER="$APP_DIR/helloshard.desktop"
+
+# Remove stale per-user launcher files from the previous app branding.
+python3 - "$APP_DIR/sniper.desktop" "$APP_DIR/sniper-linux.desktop" \
+    "$DATA_HOME/icons/hicolor/256x256/apps/sniper.png" \
+    "${DESKTOP_DIR:+$DESKTOP_DIR/SNIper.desktop}" <<'PY'
+import sys
+from pathlib import Path
+
+for name in sys.argv[1:]:
+    if name:
+        Path(name).unlink(missing_ok=True)
+PY
 
 mkdir -p "$APP_DIR" "$ICON_DIR"
-install -m 0644 "$ICON_SOURCE" "$ICON_DIR/sniper.png"
+install -m 0644 "$ICON_SOURCE" "$ICON_DIR/helloshard.png"
 
 cat > "$APP_LAUNCHER" <<EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=SNIper
+Name=HelloShard
 Comment=Start or stop the local GNOME proxy
-Exec=python3 $PROJECT_DIR/src/run_sniper.py
+Exec=python3 $PROJECT_DIR/src/run_helloshard.py
 Path=$PROJECT_DIR
 TryExec=python3
-Icon=sniper
+Icon=helloshard
 Terminal=false
 Categories=Network;
 StartupNotify=true
-StartupWMClass=sniper
+StartupWMClass=helloshard
 EOF
 chmod 0755 "$APP_LAUNCHER"
 
 if [[ -n "$DESKTOP_DIR" && -d "$DESKTOP_DIR" ]]; then
-    DESKTOP_LAUNCHER="$DESKTOP_DIR/SNIper.desktop"
+    DESKTOP_LAUNCHER="$DESKTOP_DIR/HelloShard.desktop"
     install -m 0755 "$APP_LAUNCHER" "$DESKTOP_LAUNCHER"
     if command -v gio >/dev/null 2>&1; then
         gio set "$DESKTOP_LAUNCHER" metadata::trusted true || true
@@ -41,7 +53,7 @@ if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APP_DIR" >/dev/null 2>&1 || true
 fi
 
-printf 'Installed SNIper in the Applications menu.\n'
+printf 'Installed HelloShard in the Applications menu.\n'
 if [[ -n "$DESKTOP_DIR" && -d "$DESKTOP_DIR" ]]; then
-    printf 'Added a desktop icon at %s/SNIper.desktop\n' "$DESKTOP_DIR"
+    printf 'Added a desktop icon at %s/HelloShard.desktop\n' "$DESKTOP_DIR"
 fi

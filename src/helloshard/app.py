@@ -1,7 +1,7 @@
 """Desktop bootstrap with a per-user single-instance guard."""
 from __future__ import annotations
 
-from sniper.linuxproxy import acquire_app_lock
+from helloshard.linuxproxy import acquire_app_lock
 
 
 def main():
@@ -12,9 +12,9 @@ def main():
             root = tk.Tk()
             root.withdraw()
             messagebox.showinfo(
-                "SNIper is already running",
-                "SNIper is already managing this GNOME session.\n\n"
-                "Use the open SNIper window to control it.",
+                "HelloShard is already running",
+                "HelloShard is already managing this GNOME session.\n\n"
+                "Use the open HelloShard window to control it.",
                 parent=root,
             )
             root.destroy()
@@ -22,5 +22,5 @@ def main():
             pass
         return
 
-    from sniper.ui import App
+    from helloshard.ui import App
     App().mainloop()

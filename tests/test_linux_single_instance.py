@@ -14,10 +14,10 @@ _SRC = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 def test_second_process_cannot_acquire_the_active_app_lock(tmp_path):
     env = dict(os.environ, XDG_STATE_HOME=str(tmp_path), PYTHONPATH=_SRC)
     hold_code = (
-        "import time; from sniper.linuxproxy import acquire_app_lock; "
+        "import time; from helloshard.linuxproxy import acquire_app_lock; "
         "print(acquire_app_lock(), flush=True); time.sleep(20)"
     )
-    try_code = "from sniper.linuxproxy import acquire_app_lock; print(acquire_app_lock())"
+    try_code = "from helloshard.linuxproxy import acquire_app_lock; print(acquire_app_lock())"
     first = subprocess.Popen([sys.executable, "-c", hold_code], env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:

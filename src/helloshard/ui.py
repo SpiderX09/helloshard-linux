@@ -1,4 +1,4 @@
-"""Tk desktop interface for the SNIper GNOME proxy."""
+"""Tk desktop interface for the HelloShard GNOME proxy."""
 from __future__ import annotations
 
 import tkinter as tk
@@ -8,16 +8,16 @@ import time
 import queue
 import atexit
 
-from sniper.resources import ICON_PNG_PATH
-from sniper.server import ProxyServer
-from sniper.linuxproxy import UnrecordableProxyValue
-from sniper.logformat import friendly_format
-from sniper.settings import (
+from helloshard.resources import ICON_PNG_PATH
+from helloshard.server import ProxyServer
+from helloshard.linuxproxy import UnrecordableProxyValue
+from helloshard.logformat import friendly_format
+from helloshard.settings import (
     PORT_MIN, PORT_MAX, FRAGMENT_MIN, FRAGMENT_MAX,
     default_settings,
 )
-from sniper.linuxprefs import load_custom_doh_url, save_custom_doh_url
-from sniper.linuxsettings import load_linux_settings, save_linux_settings
+from helloshard.linuxprefs import load_custom_doh_url, save_custom_doh_url
+from helloshard.linuxsettings import load_linux_settings, save_linux_settings
 
 
 # Refined dark palette — slightly cooler base, more contrast between layers.
@@ -48,7 +48,7 @@ FONT_TINY  = ("Ubuntu", 8)
 FONT_MONO  = ("monospace", 9)
 FONT_LOG   = ("monospace", 9)
 
-# Activity log limits. SNIper must stay responsive during long sessions. One poll handles at most this many queued messages (the rest
+# Activity log limits. HelloShard must stay responsive during long sessions. One poll handles at most this many queued messages (the rest
 # wait for the next tick), and the panel keeps only the newest lines.
 _LOG_DRAIN_PER_TICK = 500
 _LOG_MAX_LINES      = 2000
@@ -68,14 +68,14 @@ TOOLTIPS = {
     ),
     "secure_dns": (
         "Send DNS lookups through DNS-over-HTTPS.\n\n"
-        "When enabled with no custom URL, SNIper tries its built-in secure DNS\n"
+        "When enabled with no custom URL, HelloShard tries its built-in secure DNS\n"
         "resolvers, then public DNS if those endpoints cannot be reached.\n"
         "Turn it off to use the DNS resolver configured by your system."
     ),
     "doh_url": (
-        "Optional custom DNS-over-HTTPS endpoint. Leave blank to use SNIper's "
+        "Optional custom DNS-over-HTTPS endpoint. Leave blank to use HelloShard's "
         "automatic resolver list.\n\n"
-        "Example: https://dns.nextdns.io/your-profile-id. When set, SNIper uses "
+        "Example: https://dns.nextdns.io/your-profile-id. When set, HelloShard uses "
         "only this endpoint; it will not fall back to Cloudflare, public UDP/TCP "
         "DNS, or the system resolver. The endpoint hostname is resolved through "
         "the system resolver to establish the HTTPS connection. The URL is "
@@ -141,19 +141,19 @@ def _apply_window_icon(win):
     try:
         icon = tk.PhotoImage(file=ICON_PNG_PATH)
         win.iconphoto(True, icon)
-        win._sniper_icon = icon
+        win._helloshard_icon = icon
     except Exception:
         pass
 
 
 class App(tk.Tk):
     def __init__(self):
-        super().__init__(className="SNIper")
+        super().__init__(className="HelloShard")
         try:
-            self.tk.call("tk", "appname", "sniper")
+            self.tk.call("tk", "appname", "helloshard")
         except tk.TclError:
             pass
-        self.title("SNIper")
+        self.title("HelloShard")
         _apply_window_icon(self)   # title bar, Alt-Tab and taskbar icon
         self.configure(bg=C["bg"])
 
@@ -161,7 +161,7 @@ class App(tk.Tk):
 
         self.proxy = ProxyServer()
         # Self-heal before any new session: if a prior force-kill / power-loss
-        # / shutdown left the system proxy pointed at a dead SNIper, restore
+        # / shutdown left the system proxy pointed at a dead HelloShard, restore
         # the genuine baseline now. Merely opening the app is enough; clicking
         # Start is not required. Any recovery line queued here surfaces once
         # _poll_log() starts draining the queue below.
@@ -272,7 +272,7 @@ class App(tk.Tk):
                 self._header_icon = None
         title_block = tk.Frame(inner_h, bg=C["surface"])
         title_block.grid(row=0, column=1, sticky="w")
-        tk.Label(title_block, text="SNIper",
+        tk.Label(title_block, text="HelloShard",
                  font=FONT_TITLE, bg=C["surface"], fg=C["text"]
                  ).grid(row=0, column=0, sticky="w")
         tk.Label(title_block,
@@ -457,7 +457,7 @@ class App(tk.Tk):
             return
 
         # Save now rather than only on exit, so the values survive even if
-        # SNIper is force-killed while running.
+        # HelloShard is force-killed while running.
         self._save_settings()
 
         try:

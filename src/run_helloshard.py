@@ -2,7 +2,7 @@
 """Desktop launcher for source checkouts and the Debian package."""
 from __future__ import annotations
 
-from sniper.app import main
+from helloshard.app import main
 
 
 if __name__ == "__main__":

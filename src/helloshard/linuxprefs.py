@@ -5,7 +5,7 @@ import json
 import os
 import tempfile
 
-from sniper.linuxsettings import CONFIG_DIR as _PREF_DIR
+from helloshard.linuxsettings import CONFIG_DIR as _PREF_DIR
 
 _DOH_FILE = _PREF_DIR / "custom-doh.json"
 

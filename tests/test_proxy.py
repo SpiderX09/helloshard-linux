@@ -1,7 +1,7 @@
-"""Behavioral-equivalence tests for sniper.proxy.
+"""Behavioral-equivalence tests for helloshard.proxy.
 
 Re-runs the golden battery (generated from the original CLI core) against the
-migrated sniper.proxy functions. Note the function the CLI called
+migrated helloshard.proxy functions. Note the function the CLI called
 ``is_tls_client_hello`` is named ``is_client_hello`` in the GUI/package copy;
 the body is identical, so the golden ``is_tls_client_hello`` cases are checked
 against ``is_client_hello`` here.
@@ -13,7 +13,7 @@ import os
 import queue
 import socket
 
-import sniper.proxy as proxy
+import helloshard.proxy as proxy
 
 _GOLDEN = json.load(open(
     os.path.join(os.path.dirname(__file__), "_golden.json"), encoding="ascii"))

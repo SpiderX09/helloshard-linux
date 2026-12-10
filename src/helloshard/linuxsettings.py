@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from sniper.settings import default_settings, sanitize
+from helloshard.settings import default_settings, sanitize
 
 
 _CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or

@@ -1,5 +1,4 @@
 # Build artifacts
-/SNIper_*.exe
 *.spec
 build/
 dist/
