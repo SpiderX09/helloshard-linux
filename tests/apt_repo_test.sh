@@ -43,7 +43,12 @@ helloshard --version | grep -qF "$version"
 
 # 3. A tampered repository is refused.
 sed -i 's/^Label: HelloShard/Label: Tampered/' "$work/site/apt/dists/stable/InRelease"
-if ! apt-get update 2>&1 | grep -q "BADSIG"; then
+# Make apt fetch it again: the test server compares times to the second.
+touch -d "+1 minute" "$work/site/apt/dists/stable/InRelease"
+rm -f /var/lib/apt/lists/127.0.0.1*
+output="$(apt-get update 2>&1 || true)"
+if ! grep -q "BADSIG" <<<"$output"; then
+    printf '%s\n' "$output" >&2
     echo "a tampered repository was accepted" >&2
     exit 1
 fi
