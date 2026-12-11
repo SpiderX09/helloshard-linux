@@ -6,6 +6,16 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.2.1 — 2026-12-11
+
+### Fixed
+
+- **Updates now reach networks that block GitHub Pages.** 2.2.0 got updates
+  from `github.io`, which some networks block, so apt could not reach it. The
+  repository is now served from GitHub's release downloads, which those
+  networks usually allow. If you installed 2.2.0 on such a network, install
+  2.2.1 by hand once; updates arrive by themselves after that.
+
 ## 2.2.0 — 2026-12-11
 
 ### New
