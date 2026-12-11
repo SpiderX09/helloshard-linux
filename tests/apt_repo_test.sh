@@ -41,7 +41,9 @@ apt-get install -y --only-upgrade helloshard-linux >/dev/null
 test "$(dpkg-query -W -f '${Version}' helloshard-linux)" = "$newer"
 helloshard --version | grep -qF "$version"
 
-# 3. A tampered repository is refused.
+# 3. A tampered repository is refused. The upgrade put the real key back, so
+#    trust the test key again: the only fault left is the edited file.
+cp "$work/test-key.asc" /usr/share/keyrings/helloshard-archive-keyring.asc
 sed -i 's/^Label: HelloShard/Label: Tampered/' "$work/site/apt/dists/stable/InRelease"
 # Make apt fetch it again: the test server compares times to the second.
 touch -d "+1 minute" "$work/site/apt/dists/stable/InRelease"
