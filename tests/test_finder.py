@@ -88,11 +88,11 @@ def certificate(tmp_path_factory):
     return folder
 
 
-def _site(certificate, name=SITE):
+def _site(certificate, name=SITE, port=0):
     """A tiny HTTPS site. Returns its port."""
     context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     context.load_cert_chain(certificate / f"{name}.pem", certificate / f"{name}.key")
-    listener = socket.create_server(("127.0.0.1", 0))
+    listener = socket.create_server(("127.0.0.1", port))
 
     def serve(raw):
         try:
@@ -111,11 +111,11 @@ def _site(certificate, name=SITE):
     return listener.getsockname()[1]
 
 
-def _filter(upstream, joins_records):
+def _filter(upstream, joins_records, address="127.0.0.1", port=0):
     """A filter in front of `upstream` that resets any connection whose
     ClientHello shows the blocked name: in a single TLS record, or, when
     `joins_records`, anywhere in the handshake. Returns its port."""
-    listener = socket.create_server(("127.0.0.1", 0))
+    listener = socket.create_server((address, port))
 
     def reset(sock):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
@@ -171,7 +171,8 @@ def _search(certificate, port):
     context = finder._context()
     context.load_verify_locations(certificate / f"{SITE}.pem")
     return finder.find(SITE, port=port, context=context,
-                       resolve=lambda *a, **k: "127.0.0.1")
+                       resolve=lambda *a, **k: "127.0.0.1",
+                       ordinary=lambda site: "127.0.0.1")
 
 
 def test_a_record_filter_is_beaten_by_splitting_records(certificate):
@@ -206,8 +207,40 @@ def test_an_unreachable_site_is_probably_blocked_by_address():
     closed = socket.create_server(("127.0.0.1", 0))
     port = closed.getsockname()[1]
     closed.close()
-    results = finder.find(SITE, port=port, resolve=lambda *a, **k: "127.0.0.1")
+    results = finder.find(SITE, port=port, resolve=lambda *a, **k: "127.0.0.1",
+                          ordinary=lambda site: "127.0.0.1")
     assert finder.verdict(results) == ("ip-blocked", None)
+
+
+def test_a_site_blocked_only_at_the_networks_address_needs_no_splitting(certificate):
+    """The network's DNS gives an address behind a filter; secure DNS gives
+    another, unfiltered one. Without HelloShard it is blocked, yet no
+    splitting is needed: secure DNS alone gets through."""
+    port = _site(certificate)
+    _filter(port, joins_records=True, address="127.0.0.2", port=port)
+    context = finder._context()
+    context.load_verify_locations(certificate / f"{SITE}.pem")
+    results = finder.find(SITE, port=port, context=context,
+                          resolve=lambda *a, **k: "127.0.0.1",
+                          ordinary=lambda site: "127.0.0.2")
+    assert results[0].method == finder.ORDINARY and not results[0].ok
+    assert finder.verdict(results)[0] == "dns"
+
+
+def test_a_site_the_networks_dns_will_not_find_needs_no_splitting(certificate):
+    def no_answer(site):
+        raise socket.gaierror("not found")
+    context = finder._context()
+    context.load_verify_locations(certificate / f"{SITE}.pem")
+    results = finder.find(SITE, port=_site(certificate), context=context,
+                          resolve=lambda *a, **k: "127.0.0.1", ordinary=no_answer)
+    assert results[0].problem == finder.DNS
+    assert finder.verdict(results)[0] == "dns"
+
+
+def test_without_secure_dns_the_route_without_helloshard_is_not_tried_twice():
+    assert finder.candidates(False) == finder.CANDIDATES
+    assert finder.candidates(True)[0] == (finder.ORDINARY, 0)
 
 
 def test_the_proxy_uses_the_chosen_method(certificate):

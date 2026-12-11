@@ -83,7 +83,7 @@ def steps():
     ui.finder.find = lambda name, *a, report=None, **k: [
         (report(r), r)[1] for r in (ui.finder.Attempt(m, f, m == ui.shaping.SPLIT_NAME, 0.2,
                                                    "" if m == ui.shaping.SPLIT_NAME else "reset")
-                                 for m, f in ui.finder.CANDIDATES)]
+                                 for m, f in ui.finder.candidates(True))]
     w.lookup_action("find-what-works").activate(None)
     yield from until(lambda: dialogs() is not None)
     dialog = dialogs()

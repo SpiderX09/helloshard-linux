@@ -6,6 +6,17 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.1.1 — 2026-12-11
+
+### Fixed
+
+- **Find what works said "not blocked here" for sites that are blocked.** It
+  only tried the site through HelloShard's secure DNS. When the network's own
+  DNS sends a site to a filtered server, the site looked open although the
+  browser could not reach it without HelloShard. It now also tries the way a
+  browser connects without HelloShard, and says when secure DNS alone gets
+  through.
+
 ## 2.1.0 — 2026-12-11
 
 ### New
