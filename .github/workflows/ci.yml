@@ -46,7 +46,7 @@ jobs:
       - name: Install flatpak-builder
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak
+          sudo apt-get install -y --no-install-recommends flatpak dbus
           # Ubuntu's runners keep sandboxes from using user namespaces.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -54,7 +54,7 @@ jobs:
           flatpak install --user -y --noninteractive flathub org.flatpak.Builder
       - name: Build the bundle
         run: |
-          flatpak run org.flatpak.Builder --user --install-deps-from=flathub \
+          dbus-run-session -- flatpak run org.flatpak.Builder --user --install-deps-from=flathub \
             --disable-rofiles-fuse --force-clean --repo=repo build \
             packaging/flatpak/io.github.SpiderX09.HelloShard.yml
           # Names Flathub, so installing the bundle can fetch the runtime.
