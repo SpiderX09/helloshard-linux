@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import atexit
 import errno
+import locale
 import queue
 import signal
 import threading
@@ -17,6 +18,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from helloshard import APP_ID, REPOSITORY, __version__  # noqa: E402
 from helloshard import autostart, diagnostics, finder, shaping, updates  # noqa: E402
+from helloshard.i18n import _, ngettext  # noqa: E402
 from helloshard.dns import secure_dns_failures, validate_custom_doh_url  # noqa: E402
 from helloshard.linuxprefs import load_custom_doh_url, save_custom_doh_url  # noqa: E402
 from helloshard.linuxproxy import acquire_app_lock  # noqa: E402
@@ -36,6 +38,10 @@ TICK_MS = 200
 UPDATE_CHECK_SECONDS = 24 * 60 * 60
 # Failed secure lookups in a row before saying that secure DNS is blocked.
 DNS_FAILURES_TO_WARN = 3
+
+DEFAULT_WIDTH = 560
+NARROW_BELOW = 520        # pixels; more where page names are longer
+HEADER_EXTRAS = 160       # the menu and window buttons beside the page names
 
 # What a session depends on. Verbose logging applies at once instead.
 Session = namedtuple("Session", "port fragment method secure url fallback")
@@ -61,9 +67,11 @@ def describe_start_error(exc, port):
     """A start failure in words that say what to do about it."""
     code = getattr(exc, "errno", None)
     if code == errno.EADDRINUSE:
-        return f"Port {port} is already in use. Choose another in Settings."
+        return _("Port {port} is already in use. Choose another in Settings.").format(
+            port=port)
     if code == errno.EACCES:
-        return f"Port {port} is not allowed. Choose one above 1024 in Settings."
+        return _("Port {port} is not allowed. Choose one above 1024 in Settings.").format(
+            port=port)
     return str(exc)
 
 
@@ -89,7 +97,7 @@ class LogEntry(GObject.Object):
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="HelloShard",
-                         default_width=560, default_height=720,
+                         default_width=DEFAULT_WIDTH, default_height=720,
                          width_request=360, height_request=420)
         self.proxy = app.proxy
         self.state = OFF
@@ -107,6 +115,7 @@ class Window(Adw.ApplicationWindow):
         self.doh_url = load_custom_doh_url()
 
         self._build()
+        self.set_default_size(max(DEFAULT_WIDTH, self.narrow_below + 40), 720)
         self._load_settings_into_rows()
         self._set_state(OFF)
 
@@ -123,9 +132,10 @@ class Window(Adw.ApplicationWindow):
     def _build(self):
         self.stack = Adw.ViewStack()
         for name, title, icon, page in (
-                ("home", "Home", "go-home-symbolic", self._build_home()),
-                ("activity", "Activity", "view-list-symbolic", self._build_activity()),
-                ("settings", "Settings", "preferences-system-symbolic", self._build_settings())):
+                ("home", _("Home"), "go-home-symbolic", self._build_home()),
+                ("activity", _("Activity"), "view-list-symbolic", self._build_activity()),
+                ("settings", _("Settings"), "preferences-system-symbolic",
+                 self._build_settings())):
             self.stack.add_titled_with_icon(page, name, title, icon)
 
         switcher = Adw.ViewSwitcher(stack=self.stack,
@@ -133,14 +143,14 @@ class Window(Adw.ApplicationWindow):
         narrow_title = Adw.WindowTitle(title="HelloShard")
         header = Adw.HeaderBar(title_widget=switcher)
         menu = Gio.Menu()
-        menu.append("Keep Running in Background", "win.hide")
-        menu.append("About HelloShard", "app.about")
-        menu.append("Quit", "app.quit")
+        menu.append(_("Keep Running in Background"), "win.hide")
+        menu.append(_("About HelloShard"), "app.about")
+        menu.append(_("Quit"), "app.quit")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", primary=True,
-                                       menu_model=menu, tooltip_text="Main Menu"))
+                                       menu_model=menu, tooltip_text=_("Main Menu")))
 
         self.banner = Adw.Banner()
-        self.banner.connect("button-clicked", lambda *_: self._banner_action())
+        self.banner.connect("button-clicked", lambda *_args: self._banner_action())
         self._banner_action = lambda: None
 
         bottom = Adw.ViewSwitcherBar(stack=self.stack)
@@ -151,10 +161,16 @@ class Window(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay(child=view)
         self.set_content(self.toasts)
 
-        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 520sp"))
-        narrow.connect("apply", lambda *_: (header.set_title_widget(narrow_title),
+        # Below this width the page names move to a bar at the bottom. It
+        # depends on how long the names are in the user's language, and leaves
+        # room for the menu and window buttons beside them.
+        names = switcher.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+        self.narrow_below = max(NARROW_BELOW, names + HEADER_EXTRAS)
+        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(
+            f"max-width: {self.narrow_below}px"))
+        narrow.connect("apply", lambda *_args: (header.set_title_widget(narrow_title),
                                             bottom.set_reveal(True)))
-        narrow.connect("unapply", lambda *_: (header.set_title_widget(switcher),
+        narrow.connect("unapply", lambda *_args: (header.set_title_widget(switcher),
                                               bottom.set_reveal(False)))
         self.add_breakpoint(narrow)
 
@@ -190,25 +206,25 @@ class Window(Adw.ApplicationWindow):
         hero.append(self.status_text)
 
         stats = Gtk.Box(spacing=12, homogeneous=True, margin_top=6)
-        self.stat_uptime = self._stat(stats, "Uptime")
-        self.stat_active = self._stat(stats, "Open now")
-        self.stat_total = self._stat(stats, "Connections")
+        self.stat_uptime = self._stat(stats, _("Uptime"))
+        self.stat_active = self._stat(stats, _("Open now"))
+        self.stat_total = self._stat(stats, _("Connections"))
         self.stats = Gtk.Revealer(child=stats,
                                   transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN)
 
         details = Adw.PreferencesGroup()
-        self.row_address = Adw.ActionRow(title="Proxy address",
+        self.row_address = Adw.ActionRow(title=_("Proxy address"),
                                          css_classes=["property"])
         copy = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER,
-                          tooltip_text="Copy Address", css_classes=["flat"])
+                          tooltip_text=_("Copy Address"), css_classes=["flat"])
         copy.connect("clicked", self._copy_address)
         self.row_address.add_suffix(copy)
-        self.row_dns = self._link_row("DNS")
-        self.row_frag = self._link_row("Method")
+        self.row_dns = self._link_row(_("DNS"))
+        self.row_frag = self._link_row(_("Method"))
         for row in (self.row_address, self.row_dns, self.row_frag):
             details.add(row)
 
-        find = Gtk.Button(label="Site Still Blocked?", halign=Gtk.Align.CENTER,
+        find = Gtk.Button(label=_("Site Still Blocked?"), halign=Gtk.Align.CENTER,
                           action_name="win.find-what-works", css_classes=["pill"])
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
@@ -240,7 +256,7 @@ class Window(Adw.ApplicationWindow):
         self.log = Gio.ListStore(item_type=LogEntry)      # newest first
         self.log_filter = Gtk.CustomFilter.new(self._log_matches)
         self.log_view = Gtk.FilterListModel(model=self.log, filter=self.log_filter)
-        self.log_view.connect("items-changed", lambda *_: self._update_log_page())
+        self.log_view.connect("items-changed", lambda *_args: self._update_log_page())
 
         factory = Gtk.SignalListItemFactory()
         factory.connect("setup", self._setup_log_row)
@@ -248,17 +264,17 @@ class Window(Adw.ApplicationWindow):
         listing = Gtk.ListView(model=Gtk.NoSelection(model=self.log_view),
                                factory=factory, show_separators=True,
                                css_classes=["card"])
-        listing.update_property([Gtk.AccessibleProperty.LABEL], ["Activity log"])
+        listing.update_property([Gtk.AccessibleProperty.LABEL], [_("Activity log")])
 
-        self.search = Gtk.SearchEntry(placeholder_text="Search activity", hexpand=True)
-        self.search.connect("search-changed", lambda *_: self._refilter())
+        self.search = Gtk.SearchEntry(placeholder_text=_("Search activity"), hexpand=True)
+        self.search.connect("search-changed", lambda *_args: self._refilter())
         self.problems = Gtk.ToggleButton(icon_name="dialog-warning-symbolic",
-                                         tooltip_text="Show Only Problems")
-        self.problems.connect("toggled", lambda *_: self._refilter())
-        copy = Gtk.Button(icon_name="edit-copy-symbolic", tooltip_text="Copy Log")
+                                         tooltip_text=_("Show Only Problems"))
+        self.problems.connect("toggled", lambda *_args: self._refilter())
+        copy = Gtk.Button(icon_name="edit-copy-symbolic", tooltip_text=_("Copy Log"))
         copy.connect("clicked", self._copy_log)
-        clear = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text="Clear Log")
-        clear.connect("clicked", lambda *_: self.log.remove_all())
+        clear = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text=_("Clear Log"))
+        clear.connect("clicked", lambda *_args: self.log.remove_all())
         tools = Gtk.Box(spacing=6)
         for widget in (self.search, self.problems, copy, clear):
             tools.append(widget)
@@ -280,72 +296,73 @@ class Window(Adw.ApplicationWindow):
     def _build_settings(self):
         page = Adw.PreferencesPage()
 
-        group = Adw.PreferencesGroup(title="Connection")
-        finding = Adw.ActionRow(title="Find what works", activatable=True,
+        group = Adw.PreferencesGroup(title=_("Connection"))
+        finding = Adw.ActionRow(title=_("Find what works"), activatable=True,
                                 action_name="win.find-what-works",
-                                subtitle="Test a blocked site with every method")
+                                subtitle=_("Test a blocked site with every method"))
         finding.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
         self.set_method = Adw.ComboRow(
-            title="Method", model=Gtk.StringList.new([t for t, _ in shaping.METHODS]))
+            title=_("Method"),
+            model=Gtk.StringList.new([shaping.title(m) for m in range(len(shaping.METHODS))]))
         self.set_frag = Adw.SpinRow.new_with_range(FRAGMENT_MIN, FRAGMENT_MAX, 1)
-        self.set_frag.set_title("Piece size")
-        self.set_frag.set_subtitle("Bytes per piece. Smaller is harder to read, "
-                                   "larger is faster")
+        self.set_frag.set_title(_("Piece size"))
+        self.set_frag.set_subtitle(_("Bytes per piece. Smaller is harder to read, "
+                                     "larger is faster"))
         group.add(finding)
         group.add(self.set_method)
         self.set_port = Adw.SpinRow.new_with_range(PORT_MIN, PORT_MAX, 1)
-        self.set_port.set_title("Port")
-        self.set_port.set_subtitle("Change only if another app already uses it")
+        self.set_port.set_title(_("Port"))
+        self.set_port.set_subtitle(_("Change only if another app already uses it"))
         group.add(self.set_frag)
         group.add(self.set_port)
         page.add(group)
 
         group = Adw.PreferencesGroup(
-            title="DNS",
-            description="Secure DNS encrypts site lookups, so your network cannot "
-                        "read or alter them.")
-        self.set_doh = Adw.SwitchRow(title="Secure DNS",
-                                     subtitle="Look up sites over HTTPS")
-        self.set_url = Adw.EntryRow(title="Custom resolver URL (optional)",
+            title=_("DNS"),
+            description=_("Secure DNS encrypts site lookups, so your network cannot "
+                          "read or alter them."))
+        self.set_doh = Adw.SwitchRow(title=_("Secure DNS"),
+                                     subtitle=_("Look up sites over HTTPS"))
+        self.set_url = Adw.EntryRow(title=_("Custom resolver URL (optional)"),
                                     input_purpose=Gtk.InputPurpose.URL)
         self.url_note = Gtk.Label(xalign=0, wrap=True, margin_top=8, margin_start=12,
                                   css_classes=["caption", "dim-label"])
         self.set_fallback = Adw.SwitchRow(
-            title="Allow ordinary DNS as a backup",
-            subtitle="If secure DNS fails, sites still load, but your network "
-                     "can read and alter lookups")
+            title=_("Allow ordinary DNS as a backup"),
+            subtitle=_("If secure DNS fails, sites still load, but your network "
+                       "can read and alter lookups"))
         group.add(self.set_doh)
         group.add(self.set_fallback)
         group.add(self.set_url)
         group.add(self.url_note)
         page.add(group)
 
-        group = Adw.PreferencesGroup(title="App")
+        group = Adw.PreferencesGroup(title=_("App"))
         self.set_login = self._login_row()
         self.set_updates = self._updates_row()
         group.add(self.set_login)
         group.add(self.set_updates)
         page.add(group)
 
-        group = Adw.PreferencesGroup(title="Troubleshooting")
+        group = Adw.PreferencesGroup(title=_("Troubleshooting"))
         self.set_verbose = Adw.SwitchRow(
-            title="Detailed activity",
-            subtitle="Show every internal event in the activity log")
+            title=_("Detailed activity"),
+            subtitle=_("Show every internal event in the activity log"))
         group.add(self.set_verbose)
         copy = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER,
-                          tooltip_text="Copy Diagnostics", css_classes=["flat"])
+                          tooltip_text=_("Copy Diagnostics"), css_classes=["flat"])
         copy.connect("clicked", self._copy_diagnostics)
-        report = Adw.ActionRow(title="Copy diagnostics", activatable_widget=copy,
-                               subtitle="Details for a bug report, without any "
-                                        "sites you visited")
+        report = Adw.ActionRow(title=_("Copy diagnostics"), activatable_widget=copy,
+                               subtitle=_("Details for a bug report, without any "
+                                          "sites you visited"))
         report.add_suffix(copy)
         group.add(report)
         page.add(group)
 
         group = Adw.PreferencesGroup()
-        reset = Gtk.Button(label="Reset to Defaults", halign=Gtk.Align.CENTER,
+        reset = Gtk.Button(label=_("Reset to Defaults"), halign=Gtk.Align.CENTER,
                            css_classes=["pill"])
-        reset.connect("clicked", lambda *_: self._reset_settings())
+        reset.connect("clicked", lambda *_args: self._reset_settings())
         group.add(reset)
         page.add(group)
 
@@ -353,39 +370,39 @@ class Window(Adw.ApplicationWindow):
                           (self.set_doh, "active"), (self.set_verbose, "active"),
                           (self.set_fallback, "active"),
                           (self.set_updates, "active"), (self.set_url, "text")):
-            row.connect(f"notify::{prop}", lambda *_: self._settings_edited())
+            row.connect(f"notify::{prop}", lambda *_args: self._settings_edited())
         return page
 
     def _login_row(self):
-        row = Adw.SwitchRow(title="Turn on at login", active=autostart.is_enabled(),
-                            subtitle="Starts the proxy in the background")
+        row = Adw.SwitchRow(title=_("Turn on at login"), active=autostart.is_enabled(),
+                            subtitle=_("Starts the proxy in the background"))
         row.connect("notify::active", self._login_changed)
         return row
 
     @staticmethod
     def _updates_row():
-        return Adw.SwitchRow(title="Check for updates",
-                             subtitle="Asks GitHub once a day for the latest version")
+        return Adw.SwitchRow(title=_("Check for updates"),
+                             subtitle=_("Asks GitHub once a day for the latest version"))
 
-    def _login_changed(self, row, *_):
+    def _login_changed(self, row, *_args):
         try:
             autostart.set_enabled(row.get_active())
         except OSError as exc:
-            self._toast(f"Could not change this: {exc}")
+            self._toast(_("Could not change this: {error}").format(error=exc))
 
     def show_welcome(self):
         """Once, before anything else. Nothing is turned on by itself."""
-        page = Adw.StatusPage(icon_name="helloshard", title="Welcome to HelloShard",
-                              description="Opens sites that your network blocks by "
-                                          "name, with one button.")
+        page = Adw.StatusPage(icon_name="helloshard", title=_("Welcome to HelloShard"),
+                              description=_("Opens sites that your network blocks by "
+                                            "name, with one button."))
         group = Adw.PreferencesGroup()
         for icon, title, subtitle in (
-                ("security-high-symbolic", "Private lookups",
-                 "Site lookups are encrypted. If that gets blocked, sites stop "
-                 "loading unless you allow ordinary DNS in Settings."),
-                ("dialog-information-symbolic", "Not a VPN",
-                 "It does not hide your IP address, and some filters will still "
-                 "block you.")):
+                ("security-high-symbolic", _("Private lookups"),
+                 _("Site lookups are encrypted. If that gets blocked, sites stop "
+                   "loading unless you allow ordinary DNS in Settings.")),
+                ("dialog-information-symbolic", _("Not a VPN"),
+                 _("It does not hide your IP address, and some filters will still "
+                   "block you."))):
             row = Adw.ActionRow(title=title, subtitle=subtitle)
             row.add_prefix(Gtk.Image(icon_name=icon))
             group.add(row)
@@ -398,18 +415,18 @@ class Window(Adw.ApplicationWindow):
                             GObject.BindingFlags.DEFAULT)
         group.add(login)
         group.add(check)
-        begin = Gtk.Button(label="Get Started", halign=Gtk.Align.CENTER,
+        begin = Gtk.Button(label=_("Get Started"), halign=Gtk.Align.CENTER,
                            css_classes=["pill", "suggested-action"])
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
         box.append(group)
         box.append(begin)
         page.set_child(box)
         page.add_css_class("compact")
-        dialog = Adw.Dialog(title="Welcome", child=page, content_width=460,
+        dialog = Adw.Dialog(title=_("Welcome"), child=page, content_width=460,
                             content_height=600, default_widget=begin)
-        begin.connect("clicked", lambda *_: dialog.close())
+        begin.connect("clicked", lambda *_args: dialog.close())
 
-        def closed(*_):
+        def closed(*_args):
             self.settings["welcomed"] = True
             self._save_settings()
 
@@ -417,29 +434,31 @@ class Window(Adw.ApplicationWindow):
         dialog.present(self)
 
     # ── Find What Works ──────────────────────────────────────────────────────
-    _PROBLEMS = {
-        finder.DNS: "Address not found", finder.UNREACHABLE: "Could not connect", finder.RESET: "Blocked",
-        finder.INTERCEPTED: "Answered by someone else", finder.TIMEOUT: "No answer",
-        finder.TLS: "Did not work",
-    }
+    @staticmethod
+    def _problem(problem):
+        return {
+            finder.DNS: _("Address not found"), finder.UNREACHABLE: _("Could not connect"),
+            finder.RESET: _("Blocked"), finder.INTERCEPTED: _("Answered by someone else"),
+            finder.TIMEOUT: _("No answer"),
+        }.get(problem, _("Did not work"))
 
     def find_what_works(self):
-        site = Adw.EntryRow(title="Blocked site, for example example.org",
+        site = Adw.EntryRow(title=_("Blocked site, for example example.org"),
                             input_purpose=Gtk.InputPurpose.URL,
                             show_apply_button=False)
-        test = Gtk.Button(label="Test", valign=Gtk.Align.CENTER,
+        test = Gtk.Button(label=_("Test"), valign=Gtk.Align.CENTER,
                           css_classes=["suggested-action"])
         site.add_suffix(test)
         ask = Adw.PreferencesGroup(
-            description="HelloShard connects to the site with each method, the way "
-                        "your browser would, and finds one that gets through. It "
-                        "uses your DNS settings and takes a few seconds.")
+            description=_("HelloShard connects to the site with each method, the way "
+                          "your browser would, and finds one that gets through. It "
+                          "uses your DNS settings and takes a few seconds."))
         ask.add(site)
-        results = Adw.PreferencesGroup(title="Methods", visible=False)
+        results = Adw.PreferencesGroup(title=_("Methods"), visible=False)
         outcome_icon = Gtk.Image(pixel_size=32, valign=Gtk.Align.START)
         outcome_title = Gtk.Label(xalign=0, wrap=True, css_classes=["title-4"])
         outcome_text = Gtk.Label(xalign=0, wrap=True)
-        use = Gtk.Button(label="Use This Method", halign=Gtk.Align.START,
+        use = Gtk.Button(label=_("Use This Method"), halign=Gtk.Align.START,
                          visible=False, margin_top=6,
                          css_classes=["pill", "suggested-action"])
         words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
@@ -461,10 +480,10 @@ class Window(Adw.ApplicationWindow):
         view = Adw.ToolbarView(content=Gtk.ScrolledWindow(
             child=box, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True))
         view.add_top_bar(Adw.HeaderBar())
-        dialog = Adw.Dialog(title="Find What Works", child=view, content_width=480,
+        dialog = Adw.Dialog(title=_("Find What Works"), child=view, content_width=480,
                             content_height=640, focus_widget=site)
         state = {"open": True, "rows": {}, "search": 0}
-        dialog.connect("closed", lambda *_: state.update(open=False))
+        dialog.connect("closed", lambda *_args: state.update(open=False))
 
         def show_attempt(search, result):
             if not state["open"] or search != state["search"]:
@@ -475,8 +494,9 @@ class Window(Adw.ApplicationWindow):
                              else "window-close-symbolic",
                              css_classes=["success" if result.ok else "dim-label"])
             row.add_suffix(mark)
-            row.set_subtitle(f"Worked in {result.seconds:.1f} s" if result.ok
-                             else self._PROBLEMS.get(result.problem, "Did not work"))
+            row.set_subtitle(_("Worked in {seconds} s").format(
+                seconds=locale.format_string("%.1f", result.seconds))
+                             if result.ok else self._problem(result.problem))
 
         def finished(search, name, attempts, error):
             if not state["open"] or search != state["search"]:
@@ -486,41 +506,42 @@ class Window(Adw.ApplicationWindow):
             use.set_visible(False)
             if error is not None:
                 results.set_visible(False)
-                title, text = (f"Could not look up {name}",
-                               "Check that you are online. Secure DNS may be blocked "
-                               "on this network: see the DNS settings.")
+                title, text = (_("Could not look up {site}").format(site=name),
+                               _("Check that you are online. Secure DNS may be blocked "
+                                 "on this network: see the DNS settings."))
             else:
                 kind, best = finder.verdict(attempts)
                 title, text = {
-                    "not-blocked": (f"{name} is not blocked here",
-                                    "It opens even without HelloShard. If your browser "
-                                    "still cannot open it, restart the browser."),
-                    "dns": ("HelloShard already gets through",
-                            f"Your network’s DNS sends {name} to a blocked server, "
-                            "or to none. HelloShard’s secure DNS finds one that "
-                            "works, so no splitting is needed. Keep the proxy on, "
-                            "and restart your browser if the site still does not "
-                            "open."),
-                    "ip-blocked": ("The site’s address is blocked",
-                                   "HelloShard only helps with filters that read site "
-                                   "names. A VPN may get through."),
-                    "intercepted": ("Your network answers for this site",
-                                    "Something other than the real site replied, so "
-                                    "there is no way through with HelloShard."),
-                    "no-luck": ("Nothing got through",
-                                "This network’s filter reads the site name however it "
-                                "is split."),
-                    "found": ("Found a way through", ""),
+                    "not-blocked": (_("{site} is not blocked here").format(site=name),
+                                    _("It opens even without HelloShard. If your browser "
+                                      "still cannot open it, restart the browser.")),
+                    "dns": (_("HelloShard already gets through"),
+                            _("Your network’s DNS sends {site} to a blocked server, "
+                              "or to none. HelloShard’s secure DNS finds one that "
+                              "works, so no splitting is needed. Keep the proxy on, "
+                              "and restart your browser if the site still does not "
+                              "open.").format(site=name)),
+                    "ip-blocked": (_("The site’s address is blocked"),
+                                   _("HelloShard only helps with filters that read site "
+                                     "names. A VPN may get through.")),
+                    "intercepted": (_("Your network answers for this site"),
+                                    _("Something other than the real site replied, so "
+                                      "there is no way through with HelloShard.")),
+                    "no-luck": (_("Nothing got through"),
+                                _("This network’s filter reads the site name however it "
+                                  "is split.")),
+                    "found": (_("Found a way through"), ""),
                 }[kind]
                 if kind == "found":
                     current = shaping.key(self.settings["method"],
                                           self.settings["fragment"])
                     if any(a.ok and shaping.key(a.method, a.frag) == current
                            for a in attempts[1:]):
-                        text = "Your current method already gets through. Restart " \
-                               "your browser if the site still does not open."
+                        text = _("Your current method already gets through. Restart "
+                                 "your browser if the site still does not open.")
                     else:
-                        text = f"Switch to “{best.label}” to open {name}."
+                        text = _("Switch to “{method}” to open {site}.").format(
+                            method=best.label, site=name)
                         use.set_visible(True)
                         state["best"] = best
             good = error is None and kind in ("found", "not-blocked", "dns")
@@ -534,11 +555,11 @@ class Window(Adw.ApplicationWindow):
             outcome_icon.add_css_class("success" if good else "warning")
             outcome.set_visible(True)
 
-        def run_test(*_):
+        def run_test(*_args):
             name = finder.clean_site(site.get_text())
             if name is None:
                 site.add_css_class("error")
-                self._toast("Enter a site name, such as example.org")
+                self._toast(_("Enter a site name, such as example.org"))
                 return
             site.remove_css_class("error")
             site.set_text(name)
@@ -553,7 +574,7 @@ class Window(Adw.ApplicationWindow):
             session = self._session_settings()
             for method, frag in finder.candidates(session.secure):
                 row = Adw.ActionRow(title=finder.label(method, frag, session.secure),
-                                    subtitle="Testing…")
+                                    subtitle=_("Testing…"))
                 spinner = Gtk.Spinner(spinning=True)
                 row.add_suffix(spinner)
                 results.add(row)
@@ -575,7 +596,7 @@ class Window(Adw.ApplicationWindow):
 
             threading.Thread(target=body, daemon=True).start()
 
-        def apply(*_):
+        def apply(*_args):
             best = state["best"]
             self.settings = {**self.settings, "method": best.method}
             if best.method in shaping.USES_PIECE_SIZE:
@@ -585,9 +606,10 @@ class Window(Adw.ApplicationWindow):
             dialog.close()
             if self.state == ON:
                 self._restart()
-                self._toast(f"Now using “{best.label}”")
+                self._toast(_("Now using “{method}”").format(method=best.label))
             else:
-                self._toast(f"“{best.label}” is used when you turn the proxy on")
+                self._toast(_("“{method}” is used when you turn the proxy on").format(
+                    method=best.label))
 
         test.connect("clicked", run_test)
         site.connect("entry-activated", run_test)
@@ -639,7 +661,7 @@ class Window(Adw.ApplicationWindow):
             except OSError:
                 ok = False
         if not ok and not quiet:
-            self._toast("Could not save your settings")
+            self._toast(_("Could not save your settings"))
         return GLib.SOURCE_REMOVE
 
     def _reset_settings(self):
@@ -647,8 +669,8 @@ class Window(Adw.ApplicationWindow):
         self.settings, self.doh_url = {**default_settings(), "welcomed": True}, ""
         self._load_settings_into_rows()
         self._settings_edited()
-        toast = Adw.Toast(title="Settings reset", button_label="Undo")
-        toast.connect("button-clicked", lambda *_: self._undo_reset(*before))
+        toast = Adw.Toast(title=_("Settings reset"), button_label=_("Undo"))
+        toast.connect("button-clicked", lambda *_args: self._undo_reset(*before))
         self.toasts.add_toast(toast)
 
     def _undo_reset(self, settings, doh_url):
@@ -678,22 +700,23 @@ class Window(Adw.ApplicationWindow):
         self.set_fallback.set_sensitive(secure and not self.doh_url)
         method = self.settings["method"]
         self.set_frag.set_visible(method in shaping.USES_PIECE_SIZE)
-        self.set_method.set_subtitle(shaping.METHODS[method][1])
+        self.set_method.set_subtitle(shaping.explanation(method))
         for widget in (self.set_url, self.url_note):
             (widget.add_css_class if error else widget.remove_css_class)("error")
         (self.url_note.remove_css_class if error
          else self.url_note.add_css_class)("dim-label")
         self.url_note.set_label(
-            error or "Leave blank to use the built-in secure DNS servers.")
+            error or _("Leave blank to use the built-in secure DNS servers."))
 
         port, frag, method, secure, url, fallback = (self.running_with
                                                      or self._session_settings())
         self.row_address.set_subtitle(f"127.0.0.1:{port}")
         self.row_frag.set_subtitle(shaping.describe(method, frag))
         self.row_dns.set_subtitle(
-            "System DNS" if not secure
-            else f"Secure, {url.split('/')[2] if url.count('/') >= 2 else 'custom'}" if url
-            else "Secure, ordinary DNS as backup" if fallback else "Secure")
+            _("System DNS") if not secure
+            else _("Secure, {resolver}").format(
+                resolver=url.split("/")[2] if url.count("/") >= 2 else _("custom")) if url
+            else _("Secure, ordinary DNS as backup") if fallback else _("Secure"))
         self._refresh_banner()
 
     # ── Session state ────────────────────────────────────────────────────────
@@ -706,13 +729,13 @@ class Window(Adw.ApplicationWindow):
         self.power_spinner.set_spinning(busy)
         (self.power.add_css_class if state == ON
          else self.power.remove_css_class)("on")
-        label = "Stop Proxy" if state == ON else "Start Proxy"
+        label = _("Stop Proxy") if state == ON else _("Start Proxy")
         self.power.update_property([Gtk.AccessibleProperty.LABEL], [label])
         title, text = {
-            OFF: ("Proxy is off", "Apps connect directly. Press the button to start."),
-            STARTING: ("Starting…", "Pointing GNOME at HelloShard"),
-            ON: ("Proxy is on", "Apps that use the system proxy go through HelloShard"),
-            STOPPING: ("Stopping…", "Restoring your proxy settings"),
+            OFF: (_("Proxy is off"), _("Apps connect directly. Press the button to start.")),
+            STARTING: (_("Starting…"), _("Pointing GNOME at HelloShard")),
+            ON: (_("Proxy is on"), _("Apps that use the system proxy go through HelloShard")),
+            STOPPING: (_("Stopping…"), _("Restoring your proxy settings")),
         }[state]
         self.status_title.set_label(title)
         self.status_text.set_label(text)
@@ -734,7 +757,7 @@ class Window(Adw.ApplicationWindow):
         if url and self._url_error():
             self.stack.set_visible_child_name("settings")
             self.set_url.grab_focus()
-            self._toast("Fix the custom resolver URL first")
+            self._toast(_("Fix the custom resolver URL first"))
             return
         self._save_settings()
         self._set_state(STARTING)
@@ -800,27 +823,28 @@ class Window(Adw.ApplicationWindow):
     def _refresh_banner(self):
         banner = None
         if self.state == OFF and self.restore_failed:
-            banner = ("Your proxy settings could not be restored, so apps may be "
-                      "offline", "Try Again", self.stop)
+            banner = (_("Your proxy settings could not be restored, so apps may be "
+                        "offline"), _("Try Again"), self.stop)
         elif self.state == ON and self._proxy_taken_over():
-            banner = ("The system proxy was changed outside HelloShard, so apps "
-                      "are not using it", "Use HelloShard", self._restart)
+            banner = (_("The system proxy was changed outside HelloShard, so apps "
+                        "are not using it"), _("Use HelloShard"), self._restart)
         elif (self.state == ON and self.running_with != self._session_settings()
               and not (self.doh_url and not self.settings["no_doh"]
                        and self._url_error())):
-            banner = ("Restart the proxy to use your new settings", "Restart",
+            banner = (_("Restart the proxy to use your new settings"), _("Restart"),
                       self._restart)
         elif (self.state == ON and self._dns_blocked
               and not self.running_with.fallback):
-            banner = ("Secure DNS cannot be reached, so sites may not load",
-                      "DNS Settings",
+            banner = (_("Secure DNS cannot be reached, so sites may not load"),
+                      _("DNS Settings"),
                       lambda: self.stack.set_visible_child_name("settings"))
         elif self.new_version and updates.comes_with_system_updates():
-            banner = (f"HelloShard {self.new_version} arrives with your next "
-                      "software updates", "What’s New", self._open_releases)
-        elif self.new_version:
-            banner = (f"HelloShard {self.new_version} is available", "Download",
+            banner = (_("HelloShard {version} arrives with your next software "
+                        "updates").format(version=self.new_version), _("What’s New"),
                       self._open_releases)
+        elif self.new_version:
+            banner = (_("HelloShard {version} is available").format(
+                version=self.new_version), _("Download"), self._open_releases)
         if banner is None:
             self.banner.set_revealed(False)
             return
@@ -851,7 +875,7 @@ class Window(Adw.ApplicationWindow):
     def _watch_system_proxy(self):
         self._system_proxy = _system_proxy_settings()
         for settings in self._system_proxy or ():
-            settings.connect("changed", lambda *_: self._refresh_banner())
+            settings.connect("changed", lambda *_args: self._refresh_banner())
 
     def _proxy_taken_over(self):
         if not self._system_proxy:
@@ -868,8 +892,8 @@ class Window(Adw.ApplicationWindow):
             # this is where the window learns of it.
             if self.proxy.take_unexpected_stop() and self.state == ON:
                 self._stopped()
-                note = Gio.Notification.new("HelloShard stopped unexpectedly")
-                note.set_body("Your previous proxy settings were restored.")
+                note = Gio.Notification.new(_("HelloShard stopped unexpectedly"))
+                note.set_body(_("Your previous proxy settings were restored."))
                 self.get_application().send_notification("stopped", note)
             self._drain_log()
             self._update_stats()
@@ -890,7 +914,7 @@ class Window(Adw.ApplicationWindow):
     # ── Activity log ─────────────────────────────────────────────────────────
     def _drain_log(self):
         fresh = []
-        for _ in range(LOG_DRAIN_PER_TICK):
+        for _i in range(LOG_DRAIN_PER_TICK):
             try:
                 level, msg = self.proxy.log_q.get_nowait()
             except queue.Empty:
@@ -946,10 +970,10 @@ class Window(Adw.ApplicationWindow):
             self.log_pages.set_visible_child_name("list")
             return
         filtered = self.log.get_n_items() > 0
-        self.log_empty.set_title("No Matches" if filtered else "No Activity Yet")
+        self.log_empty.set_title(_("No Matches") if filtered else _("No Activity Yet"))
         self.log_empty.set_description(
-            "Try a different search or filter" if filtered
-            else "Connections appear here while the proxy is on")
+            _("Try a different search or filter") if filtered
+            else _("Connections appear here while the proxy is on"))
         self.log_pages.set_visible_child_name("empty")
 
     @staticmethod
@@ -982,42 +1006,42 @@ class Window(Adw.ApplicationWindow):
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text),
                                         timeout=seconds))
 
-    def _copy_address(self, *_):
+    def _copy_address(self, *_args):
         self.get_clipboard().set(self.row_address.get_subtitle())
-        self._toast("Address copied")
+        self._toast(_("Address copied"))
 
-    def _copy_log(self, *_):
+    def _copy_log(self, *_args):
         entries = [self.log_view.get_item(i)
                    for i in range(self.log_view.get_n_items() - 1, -1, -1)]
         self.get_clipboard().set("\n".join(
             f"{e.time}  {e.level:<7}  {e.text}"
             + (f"  (×{e.count})" if e.count > 1 else "") for e in entries))
-        self._toast("Log copied")
+        self._toast(_("Log copied"))
 
-    def _copy_diagnostics(self, *_):
+    def _copy_diagnostics(self, *_args):
         toolkit = (f"GTK {Gtk.get_major_version()}.{Gtk.get_minor_version()}, "
                    f"libadwaita {Adw.VERSION_S}")
         self.get_clipboard().set(diagnostics.report(
             self.settings, bool(self.doh_url), self.state == ON,
             self.proxy.connections[1], self.problems_seen, toolkit))
-        self._toast("Diagnostics copied")
+        self._toast(_("Diagnostics copied"))
 
     def _on_find(self):
         self.stack.set_visible_child_name("activity")
         self.search.grab_focus()
 
     # ── Closing ──────────────────────────────────────────────────────────────
-    def _on_close_request(self, *_):
+    def _on_close_request(self, *_args):
         if self.state == OFF:
             self.get_application().finish()
         elif self.state == ON:
             dialog = Adw.AlertDialog(
-                heading="Stop the proxy and quit?",
-                body="HelloShard can also keep running without a window. "
-                     "Open it again to get back here.")
-            dialog.add_response("cancel", "_Cancel")
-            dialog.add_response("hide", "_Keep Running")
-            dialog.add_response("stop", "_Stop and Quit")
+                heading=_("Stop the proxy and quit?"),
+                body=_("HelloShard can also keep running without a window. "
+                       "Open it again to get back here."))
+            dialog.add_response("cancel", _("_Cancel"))
+            dialog.add_response("hide", _("_Keep Running"))
+            dialog.add_response("stop", _("_Stop and Quit"))
             dialog.set_response_appearance("stop", Adw.ResponseAppearance.DESTRUCTIVE)
             dialog.set_default_response("hide")
             dialog.set_close_response("cancel")
@@ -1080,10 +1104,11 @@ class HelloShardApp(Adw.Application):
             # HelloShard still running during an upgrade.
             try:
                 locked = self._wait_for_lock()
-                problem = ("An older HelloShard is still running. Close it, then "
-                           "open this one again.")
+                problem = _("An older HelloShard is still running. Close it, then "
+                            "open this one again.")
             except OSError as exc:
-                locked, problem = False, f"HelloShard cannot use its data folder: {exc}"
+                locked, problem = False, _("HelloShard cannot use its data folder: "
+                                           "{error}").format(error=exc)
             if not locked:
                 self._show_blocked(problem)
                 return
@@ -1117,17 +1142,17 @@ class HelloShardApp(Adw.Application):
     def _show_blocked(self, problem):
         window = Adw.ApplicationWindow(application=self, title="HelloShard",
                                        default_width=420, default_height=340)
-        button = Gtk.Button(label="Close", halign=Gtk.Align.CENTER,
+        button = Gtk.Button(label=_("Close"), halign=Gtk.Align.CENTER,
                             css_classes=["pill", "suggested-action"])
-        button.connect("clicked", lambda *_: window.close())
+        button.connect("clicked", lambda *_args: window.close())
         view = Adw.ToolbarView(content=Adw.StatusPage(
-            icon_name="helloshard", title="HelloShard Can’t Open",
+            icon_name="helloshard", title=_("HelloShard Can’t Open"),
             description=GLib.markup_escape_text(problem), child=button))
         view.add_top_bar(Adw.HeaderBar())
         window.set_content(view)
         window.present()
 
-    def _on_quit(self, *_):
+    def _on_quit(self, *_args):
         if self.window is not None:
             self.window.quit_cleanly()
         else:
@@ -1152,15 +1177,20 @@ class HelloShardApp(Adw.Application):
         self._stop_now()
         self.quit()
 
-    def _on_about(self, *_):
-        Adw.AboutDialog(
+    def _on_about(self, *_args):
+        about = Adw.AboutDialog(
             application_name="HelloShard", application_icon="helloshard",
             developer_name="SpiderX09", version=__version__,
             website=REPOSITORY,
             issue_url=f"{REPOSITORY}/issues/new/choose",
             license_type=Gtk.License.MIT_X11,
             developers=["SpiderX09"],
-            comments="Splits TLS handshakes into small pieces so connections get "
-                     "past filters that read website names. Not a VPN: it does not "
-                     "hide your IP address.\n\nBuilt on Reuzola’s SNIper.",
-        ).present(self.window)
+            comments=_("Splits TLS handshakes into small pieces so connections get "
+                       "past filters that read website names. Not a VPN: it does not "
+                       "hide your IP address.\n\nBuilt on Reuzola’s SNIper."),
+        )
+        # Translators: your names, one per line. Leave empty if unsure.
+        credits = _("translator-credits")
+        if credits != "translator-credits":
+            about.set_translator_credits(credits)
+        about.present(self.window)

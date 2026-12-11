@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass
 
 from helloshard.dns import resolve_doh
+from helloshard.i18n import _
 from helloshard.shaping import PIECES, RECORDS, RECORDS_PIECES, SPLIT_NAME, describe, plan
 
 DIRECT = -1          # no splitting at all: tells whether the site is blocked
@@ -38,9 +39,9 @@ def label(method, frag, use_doh=True):
     """A row's name. With secure DNS off, sending the name whole is exactly
     how a browser connects without HelloShard."""
     if method == ORDINARY or (method == DIRECT and not use_doh):
-        return "Without HelloShard"
+        return _("Without HelloShard")
     if method == DIRECT:
-        return "Secure DNS only"
+        return _("Secure DNS only")
     return describe(method, frag)
 
 

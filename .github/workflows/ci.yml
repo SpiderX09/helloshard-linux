@@ -34,4 +34,7 @@ jobs:
       - name: Apt repository test
         run: bash tests/apt_repo_test.sh
       - name: Interface test
-        run: GSK_RENDERER=cairo dbus-run-session -- xvfb-run -a python3 tests/ui_smoke.py
+        run: |
+          GSK_RENDERER=cairo dbus-run-session -- xvfb-run -a python3 tests/ui_smoke.py
+          HELLOSHARD_TEST_LANGUAGE=de GSK_RENDERER=cairo \
+            dbus-run-session -- xvfb-run -a python3 tests/ui_smoke.py

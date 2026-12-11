@@ -69,6 +69,7 @@ Version=1.0
 Type=Application
 Name=HelloShard
 Comment=Open sites that your network blocks by name
+Comment[de]=Websites öffnen, die Ihr Netzwerk anhand ihres Namens sperrt
 Exec=/usr/bin/helloshard
 TryExec=/usr/bin/helloshard
 Icon=helloshard
@@ -85,6 +86,7 @@ cat > "$ROOT/etc/xdg/autostart/io.github.SpiderX09.HelloShard.Recover.desktop" <
 Type=Application
 Name=HelloShard proxy recovery
 Comment=Restore proxy settings after an interrupted session
+Comment[de]=Proxy-Einstellungen nach einer unterbrochenen Sitzung wiederherstellen
 Exec=/usr/bin/helloshard --recover
 TryExec=/usr/bin/helloshard
 OnlyShowIn=GNOME;

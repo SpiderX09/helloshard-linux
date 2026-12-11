@@ -21,6 +21,7 @@ from concurrent.futures import Future
 from urllib.parse import urlsplit
 
 from helloshard import __version__
+from helloshard.i18n import _
 from helloshard.config import (
     DOH_SERVERS,
     PLAIN_DNS_SERVERS,
@@ -371,7 +372,7 @@ def _negative_ttl(buf, off, nscount):
     SOA MINIMUM field) clamped to [_NEG_TTL_MIN, _NEG_TTL_MAX], or
     _NEG_TTL_DEFAULT when there is no parseable SOA.
     """
-    for _ in range(nscount):
+    for _i in range(nscount):
         if off >= len(buf):
             break
         off = _skip_name(buf, off)
@@ -428,7 +429,7 @@ def _parse_dns_response(buf, expected_tid, want_type=_DNS_TYPE_A):
     # Walk answers — skip CNAMEs and unrelated types, return first match.
     # (Walked even for NXDOMAIN, which may carry CNAME answers, so that
     # `off` lands on the authority section for the SOA scan below.)
-    for _ in range(an):
+    for _i in range(an):
         if off >= len(buf):
             return fail
         off = _skip_name(buf, off)
@@ -605,7 +606,7 @@ def _parse_http_response(raw):
     header_block = raw[:sep].decode("latin-1", errors="replace")
     body = raw[sep + 4:]
 
-    status_line, _, rest = header_block.partition("\r\n")
+    status_line, _sep, rest = header_block.partition("\r\n")
     parts = status_line.split(" ", 2)
     if len(parts) < 2 or not parts[1].isdigit():
         raise ValueError("malformed HTTP status line")
@@ -614,7 +615,7 @@ def _parse_http_response(raw):
     headers = {}
     for line in rest.split("\r\n"):
         if ":" in line:
-            k, _, v = line.partition(":")
+            k, _sep, v = line.partition(":")
             headers[k.strip().lower()] = v.strip()
 
     if headers.get("transfer-encoding", "").lower() == "chunked":
@@ -750,19 +751,20 @@ def validate_custom_doh_url(url):
         return None
     value = url.strip()
     if any(c.isspace() or not c.isprintable() for c in value):
-        raise ValueError("The DoH URL cannot contain spaces")
+        raise ValueError(_("The address cannot contain spaces"))
     parsed = urlsplit(value)
     if (parsed.scheme.lower() != "https" or not parsed.hostname
             or parsed.username or parsed.password or parsed.fragment):
-        raise ValueError("Use an https:// address, for example https://dns.nextdns.io/PROFILE_ID")
+        raise ValueError(_("Use an https:// address, for example "
+                           "https://dns.nextdns.io/PROFILE_ID"))
     try:
         parsed.port
     except ValueError as exc:
-        raise ValueError("Custom DoH URL has an invalid port") from exc
+        raise ValueError(_("The address has an invalid port")) from exc
     try:
         (parsed.hostname + parsed.path + parsed.query).encode("ascii")
     except UnicodeEncodeError as exc:
-        raise ValueError("The DoH URL can only use plain ASCII characters") from exc
+        raise ValueError(_("The address can only use plain ASCII characters")) from exc
     return value
 
 
