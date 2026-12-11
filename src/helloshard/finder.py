@@ -18,11 +18,29 @@ from helloshard.dns import resolve_doh
 from helloshard.shaping import PIECES, RECORDS, RECORDS_PIECES, SPLIT_NAME, describe, plan
 
 DIRECT = -1          # no splitting at all: tells whether the site is blocked
+ORDINARY = -2        # no splitting, and the network's own DNS: no HelloShard at all
 ATTEMPT_TIMEOUT = 8.0
 
 # What to try, and which working one to recommend first: the lightest.
 CANDIDATES = ((DIRECT, 0), (SPLIT_NAME, 2), (RECORDS, 2), (PIECES, 2),
               (RECORDS_PIECES, 2), (PIECES, 1))
+
+
+
+def candidates(use_doh):
+    """What a search tries. With secure DNS on, it also tries the way a
+    browser connects without HelloShard, because the network's DNS may give
+    another address than secure DNS does."""
+    return ((ORDINARY, 0),) + CANDIDATES if use_doh else CANDIDATES
+
+
+def label(method, frag):
+    if method == ORDINARY:
+        return "Without HelloShard"
+    if method == DIRECT:
+        return "No splitting"
+    return describe(method, frag)
+
 
 # Why an attempt failed, from most to least telling.
 DNS, UNREACHABLE, RESET, INTERCEPTED, TIMEOUT, TLS = (
@@ -51,7 +69,7 @@ class Attempt:
 
     @property
     def label(self):
-        return "No splitting" if self.method == DIRECT else describe(self.method, self.frag)
+        return label(self.method, self.frag)
 
 
 def _context():
@@ -90,7 +108,7 @@ def attempt(site, method, frag, address, port=443, context=None,
             data = outgoing.read()
             if not data:
                 return
-            if first[0] and method != DIRECT:
+            if first[0] and method >= 0:
                 size = 5 + int.from_bytes(data[3:5], "big")
                 for piece in plan(data[:size], method, frag):
                     sock.sendall(piece)
@@ -137,22 +155,36 @@ def attempt(site, method, frag, address, port=443, context=None,
         sock.close()
 
 
+def _ordinary_address(site):
+    """The address the network's own DNS gives, as a browser would get it."""
+    return socket.getaddrinfo(site, 443, type=socket.SOCK_STREAM)[0][4][0]
+
+
 def find(site, use_doh=True, doh_url=None, fallback=False, report=None,
-         port=443, context=None, resolve=resolve_doh):
-    """Try every candidate at once and return the attempts, in CANDIDATES
+         port=443, context=None, resolve=resolve_doh, ordinary=_ordinary_address):
+    """Try every candidate at once and return the attempts, in candidates()
     order. `report(attempt)` is called from worker threads as each finishes.
     Raises OSError when the site's address cannot be found."""
     address = resolve(site, use_doh, queue.Queue(), custom_doh_url=doh_url or None,
                       allow_fallback=fallback)
-    results = [None] * len(CANDIDATES)
+    tries = candidates(use_doh)
+    results = [None] * len(tries)
 
     def run(index, method, frag):
-        results[index] = attempt(site, method, frag, address, port, context)
+        if method == ORDINARY:
+            try:
+                where = ordinary(site)
+            except OSError:
+                results[index] = Attempt(method, frag, False, 0.0, DNS)
+            else:
+                results[index] = attempt(site, method, frag, where, port, context)
+        else:
+            results[index] = attempt(site, method, frag, address, port, context)
         if report is not None:
             report(results[index])
 
     threads = [threading.Thread(target=run, args=(i, m, f), daemon=True)
-               for i, (m, f) in enumerate(CANDIDATES)]
+               for i, (m, f) in enumerate(tries)]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -164,18 +196,24 @@ def verdict(results):
     """(kind, attempt) summing up a finished search:
 
     ('not-blocked', direct)  the site works without HelloShard's help
+    ('dns', direct)          only the network's DNS blocks it: HelloShard's
+                             secure DNS is enough, without any splitting
     ('found', best)          a method gets through; best is the lightest
     ('ip-blocked', None)     the site cannot be reached at all
     ('intercepted', None)    the network answers in the site's place
     ('no-luck', None)        nothing gets past this filter
     """
-    direct, *methods = results
+    plain = {a.method: a for a in results if a.method < 0}
+    direct, outside = plain[DIRECT], plain.get(ORDINARY)
+    methods = [a for a in results if a.method >= 0]
     if direct.ok:
-        return "not-blocked", direct
+        if outside is None or outside.ok:
+            return "not-blocked", direct
+        return "dns", direct
     working = [a for a in methods if a.ok]
     if working:
         return "found", working[0]
-    problems = [a.problem for a in results]
+    problems = [a.problem for a in [direct] + methods]
     if problems.count(UNREACHABLE) == len(problems):
         return "ip-blocked", None
     if INTERCEPTED in problems:

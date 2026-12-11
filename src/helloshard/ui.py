@@ -418,7 +418,7 @@ class Window(Adw.ApplicationWindow):
 
     # ── Find What Works ──────────────────────────────────────────────────────
     _PROBLEMS = {
-        finder.UNREACHABLE: "Could not connect", finder.RESET: "Blocked",
+        finder.DNS: "Address not found", finder.UNREACHABLE: "Could not connect", finder.RESET: "Blocked",
         finder.INTERCEPTED: "Answered by someone else", finder.TIMEOUT: "No answer",
         finder.TLS: "Did not work",
     }
@@ -493,8 +493,14 @@ class Window(Adw.ApplicationWindow):
                 kind, best = finder.verdict(attempts)
                 title, text = {
                     "not-blocked": (f"{name} is not blocked here",
-                                    "It opens without any splitting. If your browser "
+                                    "It opens even without HelloShard. If your browser "
                                     "still cannot open it, restart the browser."),
+                    "dns": ("HelloShard already gets through",
+                            f"Your network’s DNS sends {name} to a blocked server, "
+                            "or to none. HelloShard’s secure DNS finds one that "
+                            "works, so no splitting is needed. Keep the proxy on, "
+                            "and restart your browser if the site still does not "
+                            "open."),
                     "ip-blocked": ("The site’s address is blocked",
                                    "HelloShard only helps with filters that read site "
                                    "names. A VPN may get through."),
@@ -517,7 +523,7 @@ class Window(Adw.ApplicationWindow):
                         text = f"Switch to “{best.label}” to open {name}."
                         use.set_visible(True)
                         state["best"] = best
-            good = title.startswith(("Found", f"{name} is not"))
+            good = error is None and kind in ("found", "not-blocked", "dns")
             outcome_title.set_label(title)
             outcome_text.set_label(text)
             outcome_text.set_visible(bool(text))
@@ -544,16 +550,15 @@ class Window(Adw.ApplicationWindow):
             for row, _icon in state["rows"].values():
                 results.remove(row)
             state["rows"].clear()
-            for method, frag in finder.CANDIDATES:
-                label = ("No splitting" if method == finder.DIRECT
-                         else shaping.describe(method, frag))
-                row = Adw.ActionRow(title=label, subtitle="Testing…")
+            session = self._session_settings()
+            for method, frag in finder.candidates(session.secure):
+                row = Adw.ActionRow(title=finder.label(method, frag),
+                                    subtitle="Testing…")
                 spinner = Gtk.Spinner(spinning=True)
                 row.add_suffix(spinner)
                 results.add(row)
                 state["rows"][(method, frag)] = (row, spinner)
             results.set_visible(True)
-            session = self._session_settings()
 
             def work():
                 try:
