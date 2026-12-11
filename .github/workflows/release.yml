@@ -15,6 +15,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: flatpak
       - name: Check that the tag matches the package version
         run: |
           version="$(sed -n 's/^Version: //p' packaging/debian/control)"
@@ -28,8 +31,15 @@ jobs:
           awk -v v="## $version " 'index($0, v) == 1 {on=1; next} /^## / {on=0} on' \
             CHANGELOG.md > notes.md
           test -s notes.md
-          printf '\nSHA-256: `%s`\n' "$(sha256sum dist/*.deb | cut -d" " -f1)" >> notes.md
-          gh release create "$GITHUB_REF_NAME" dist/*.deb --verify-tag \
+          flatpak="dist/helloshard-linux_${version}_x86_64.flatpak"
+          mv helloshard.flatpak "$flatpak"
+          {
+            printf '\n### SHA-256\n\n'
+            for file in dist/*.deb "$flatpak"; do
+              printf -- '- `%s`: `%s`\n' "$(basename "$file")" "$(sha256sum "$file" | cut -d" " -f1)"
+            done
+          } >> notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.deb "$flatpak" --verify-tag \
             --title "HelloShard $version" --notes-file notes.md
       - name: Build the signed apt repository
         env:

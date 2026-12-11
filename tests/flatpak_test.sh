@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Checks the installed Flatpak from outside its sandbox:
+#   dbus-run-session -- bash tests/flatpak_test.sh
+# Needs the Flatpak installed, plus the host's gsettings with the dconf backend.
+# It changes this user's GNOME proxy settings, so run it in CI or a throwaway
+# account, not on a desktop in use.
+set -euo pipefail
+
+APP=io.github.SpiderX09.HelloShard
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+export XDG_CURRENT_DESKTOP=GNOME
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/sniper"
+inside() { flatpak run --command=python3 "$APP" -c "$1"; }
+mode() { gsettings get org.gnome.system.proxy mode; }
+step() { printf '\n== %s\n' "$1"; }
+
+step "The Flatpak runs and has the right version"
+version="$(sed -n 's/^Version: //p' "$ROOT/packaging/debian/control")"
+test "$(flatpak run "$APP" --version)" = "HelloShard $version"
+
+step "It changes the real GNOME proxy settings, then puts them back"
+gsettings set org.gnome.system.proxy mode none
+gsettings set org.gnome.system.proxy.http port 3128
+inside 'from helloshard import linuxproxy; linuxproxy.proxy_enable("127.0.0.1:8881")'
+test "$(mode)" = "'manual'"
+test "$(gsettings get org.gnome.system.proxy.https port)" = "8881"
+test -f "$STATE/proxy-restore.json"        # in the folder it shares with the deb
+inside 'from helloshard import linuxproxy; linuxproxy.proxy_restore()'
+test "$(mode)" = "'none'"
+test "$(gsettings get org.gnome.system.proxy.http port)" = "3128"
+
+step "After a crash, the login entry puts the settings back"
+inside 'from helloshard import linuxproxy; linuxproxy.proxy_enable("127.0.0.1:8881")'
+test "$(mode)" = "'manual'"
+flatpak run "$APP" --login        # not set to turn on at login, so it only recovers
+test "$(mode)" = "'none'"
+test ! -e "$STATE/proxy-restore.json"
+
+step "It shares one lock with the deb, so the two never run at once"
+PYTHONPATH="$ROOT/src" python3 - "$APP" <<'PY' &
+import subprocess, sys
+from helloshard import linuxproxy
+assert linuxproxy.acquire_app_lock()
+code = ("from helloshard import linuxproxy; "
+        "raise SystemExit(0 if linuxproxy.acquire_app_lock() is False else 1)")
+result = subprocess.run(["flatpak", "run", "--command=python3", sys.argv[1], "-c", code])
+raise SystemExit(result.returncode)
+PY
+wait $!
+
+step "Its diagnostics name the package and the real system"
+inside 'from helloshard import diagnostics as d; print(d._package(), "|", d._distribution())' \
+    | tee /dev/stderr | grep -q "^Flatpak | $(. /etc/os-release && echo "$PRETTY_NAME")$"
+
+step "The interface works inside the sandbox, in English and in German"
+for language in en de; do
+    xvfb-run -a flatpak run --env=GSK_RENDERER=cairo \
+        --env=HELLOSHARD_TEST_LANGUAGE="$language" \
+        --env=HELLOSHARD_TEST_SRC=/app/lib/helloshard-linux/src \
+        --filesystem="$ROOT/tests:ro" --command=python3 "$APP" "$ROOT/tests/ui_smoke.py"
+done
+
+printf '\nFlatpak test passed\n'

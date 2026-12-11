@@ -1,0 +1,47 @@
+# Builds HelloShard as a Flatpak from this checkout:
+#   flatpak-builder --user --install --force-clean build packaging/flatpak/io.github.SpiderX09.HelloShard.yml
+id: io.github.SpiderX09.HelloShard
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: helloshard
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # The proxy itself, and secure DNS.
+  - --share=network
+  # The app's purpose is pointing GNOME's proxy setting at itself and back,
+  # which needs the user's real settings rather than a private copy.
+  - --filesystem=xdg-run/dconf
+  - --filesystem=~/.config/dconf:ro
+  - --talk-name=ca.desrt.dconf
+  - --env=DCONF_USER_CONFIG_DIR=.config/dconf
+  # Shared with the deb: one lock, so the two never run at once, and one
+  # file of settings to put back after a crash.
+  - --filesystem=xdg-state/sniper:create
+modules:
+  - name: helloshard
+    buildsystem: simple
+    build-commands:
+      - install -d /app/lib/helloshard-linux/packaging
+      - cp -r src /app/lib/helloshard-linux/src
+      - find /app/lib/helloshard-linux/src -name __pycache__ -prune -exec rm -rf {} +
+      - install -m 0644 LICENSE docs/guide.md /app/lib/helloshard-linux/
+      - install -m 0644 packaging/helloshard.svg packaging/helloshard.png /app/lib/helloshard-linux/packaging/
+      - install -Dm 0755 packaging/flatpak/helloshard /app/bin/helloshard
+      - install -Dm 0644 packaging/helloshard.svg /app/share/icons/hicolor/scalable/apps/io.github.SpiderX09.HelloShard.svg
+      - install -Dm 0644 packaging/helloshard.png /app/share/icons/hicolor/256x256/apps/io.github.SpiderX09.HelloShard.png
+      - desktop-file-install --dir=/app/share/applications --set-icon=io.github.SpiderX09.HelloShard packaging/io.github.SpiderX09.HelloShard.desktop
+      - install -Dm 0644 packaging/io.github.SpiderX09.HelloShard.metainfo.xml -t /app/share/metainfo/
+      - python3 -m compileall -q /app/lib/helloshard-linux/src
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - dist
+          - work
+          - build
+          - .flatpak-builder

@@ -103,6 +103,15 @@ Your settings:
 
 The folder names come from the app's earlier name. They stay the same so that upgrades keep your settings.
 
+### The Flatpak
+
+The Flatpak runs in a sandbox, with these permissions beyond a window and the network:
+
+- **Your GNOME settings** (dconf), because pointing GNOME's proxy at HelloShard and back is what the app is for.
+- **`~/.local/state/sniper/`**, the same folder the deb uses. The two share one lock, so they never run at once, and one record of the proxy values to restore.
+
+Its settings are in `~/.var/app/io.github.SpiderX09.HelloShard/config/sniper/`, apart from the deb's. It cannot add login entries itself: the first time the proxy runs, and when you turn on **Turn on at login**, it asks GNOME for one, through the desktop's Background permission. That one entry turns the proxy on at login if you chose that, and otherwise only restores proxy values after a crash. You can see and revoke it in GNOME Settings, under Apps.
+
 ## Source layout
 
 | Path | Purpose |
@@ -117,10 +126,11 @@ The folder names come from the app's earlier name. They stay the same so that up
 | `src/helloshard/autostart.py`, `updates.py`, `diagnostics.py` | Turn on at login, update check, bug report details |
 | `src/helloshard/linuxproxy.py` | Reading and restoring GNOME proxy settings |
 | `src/helloshard/i18n.py`, `po/` | Translations |
-| `packaging/` | The Debian package and icons |
+| `packaging/` | The Debian package, icons, desktop entry and app description (metainfo) |
+| `packaging/flatpak/` | The Flatpak manifest |
 | `packaging/translations.py` | Keeping the translation files up to date |
 | `packaging/apt/` | The apt repository: builder, signing key, sources file |
-| `tests/` | Automated tests |
+| `tests/` | Automated tests; `flatpak_test.sh` checks the installed Flatpak from outside its sandbox |
 
 ## Translations
 
@@ -142,9 +152,9 @@ When you change interface text in the code, run `python3 packaging/translations.
 
 ## Making a release
 
-1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps and `CHANGELOG.md`.
-2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.3.0 && git push origin v2.3.0`.
+1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps, `CHANGELOG.md` and the releases in `packaging/io.github.SpiderX09.HelloShard.metainfo.xml`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.4.0 && git push origin v2.4.0`.
 
-GitHub then tests it, builds the package, publishes the release and updates the apt repository. The repository lives in a release named `apt`, a prerelease that is never marked latest, because networks that block GitHub Pages usually still allow GitHub release downloads. A copy also goes to GitHub Pages for 2.2.0, which pointed there. The repository is signed with the key in the `APT_SIGNING_KEY` secret. Its public half is `packaging/apt/helloshard-archive-keyring.asc`, which the package installs, and the release fails if the two do not match.
+GitHub then tests it, builds the package and the Flatpak, publishes the release and updates the apt repository. The repository lives in a release named `apt`, a prerelease that is never marked latest, because networks that block GitHub Pages usually still allow GitHub release downloads. A copy also goes to GitHub Pages for 2.2.0, which pointed there. The repository is signed with the key in the `APT_SIGNING_KEY` secret. Its public half is `packaging/apt/helloshard-archive-keyring.asc`, which the package installs, and the release fails if the two do not match.
 
 A lost signing key cannot simply be replaced: installed copies trust only the old one. A new key has to ship in a release signed with the old key first.

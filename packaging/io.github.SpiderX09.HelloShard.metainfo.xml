@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.SpiderX09.HelloShard</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>HelloShard</name>
+  <summary>Open sites that your network blocks by name</summary>
+  <summary xml:lang="de">Websites öffnen, die Ihr Netzwerk anhand ihres Namens sperrt</summary>
+  <developer id="io.github.spiderx09">
+    <name>SpiderX09</name>
+  </developer>
+  <description>
+    <p>
+      Some networks block sites by reading their names as connections start.
+      HelloShard is a small local proxy that splits the start of each
+      connection so that the name is harder to read, and looks names up over
+      encrypted DNS. One button points GNOME at it, and turning it off puts
+      your old proxy settings back.
+    </p>
+    <p xml:lang="de">
+      Manche Netzwerke sperren Websites, indem sie beim Verbindungsaufbau
+      deren Namen lesen. HelloShard ist ein kleiner lokaler Proxy, der den
+      Anfang jeder Verbindung aufteilt, damit der Name schwerer zu lesen ist,
+      und Namen über verschlüsseltes DNS nachschlägt. Ein Knopf stellt GNOME
+      darauf um, und beim Ausschalten werden Ihre alten Proxy-Einstellungen
+      wiederhergestellt.
+    </p>
+    <ul>
+      <li>Find what works: test a blocked site with every method</li>
+      <li xml:lang="de">Herausfinden, was funktioniert: eine gesperrte Website mit jeder Methode testen</li>
+      <li>Secure DNS, with your own resolver if you like</li>
+      <li xml:lang="de">Sicheres DNS, auf Wunsch mit eigenem Resolver</li>
+      <li>A live, searchable activity log</li>
+      <li xml:lang="de">Ein durchsuchbares Aktivitätsprotokoll in Echtzeit</li>
+      <li>No account, no tracking</li>
+      <li xml:lang="de">Kein Konto, keine Verfolgung</li>
+    </ul>
+    <p>
+      It is not a VPN: it does not hide your IP address, and it only helps
+      apps that use GNOME's proxy setting, such as web browsers.
+    </p>
+    <p xml:lang="de">
+      Es ist kein VPN: Ihre IP-Adresse wird nicht verborgen, und es hilft nur
+      Apps, die die Proxy-Einstellung von GNOME nutzen, etwa Webbrowsern.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.SpiderX09.HelloShard.desktop</launchable>
+  <url type="homepage">https://github.com/SpiderX09/helloshard-linux</url>
+  <url type="bugtracker">https://github.com/SpiderX09/helloshard-linux/issues</url>
+  <url type="vcs-browser">https://github.com/SpiderX09/helloshard-linux</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Turn the proxy on with one button</caption>
+      <image>https://raw.githubusercontent.com/SpiderX09/helloshard-linux/main/docs/images/home-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>See every connection as it happens</caption>
+      <image>https://raw.githubusercontent.com/SpiderX09/helloshard-linux/main/docs/images/activity-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Choose how connections are split, and how names are looked up</caption>
+      <image>https://raw.githubusercontent.com/SpiderX09/helloshard-linux/main/docs/images/settings-light.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#c9c8f0</color>
+    <color type="primary" scheme_preference="dark">#3b3a78</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <releases>
+    <release version="2.4.0" date="2026-12-11">
+      <description>
+        <p>HelloShard is now available as a Flatpak, for distributions other than Ubuntu.</p>
+      </description>
+    </release>
+    <release version="2.3.0" date="2026-12-11">
+      <description>
+        <p>HelloShard speaks German, and translations are easy to add.</p>
+      </description>
+    </release>
+    <release version="2.2.1" date="2026-12-11"/>
+    <release version="2.2.0" date="2026-12-11"/>
+    <release version="2.1.2" date="2026-12-11"/>
+    <release version="2.1.1" date="2026-12-11"/>
+    <release version="2.1.0" date="2026-12-11"/>
+    <release version="2.0.0" date="2026-12-11"/>
+  </releases>
+</component>

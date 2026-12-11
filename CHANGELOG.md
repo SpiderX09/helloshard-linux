@@ -6,6 +6,19 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.4.0 — 2026-12-11
+
+### New
+
+- **A Flatpak, for distributions other than Ubuntu.** Fedora, Debian, Linux
+  Mint, Arch and others with GNOME can now install HelloShard from the
+  `.flatpak` file on the release page. It changes your real GNOME proxy
+  settings, and puts them back after a crash, just like the deb. It does not
+  update itself yet: the app tells you when a new version is out.
+- The app now describes itself to software centres such as GNOME Software.
+- **Copy diagnostics** says whether HelloShard came as a deb, a Flatpak, or
+  from source.
+
 ## 2.3.0 — 2026-12-11
 
 ### New
