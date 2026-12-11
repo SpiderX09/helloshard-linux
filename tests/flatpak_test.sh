@@ -14,27 +14,31 @@ CODE=/app/lib/helloshard-linux/src
 inside() { flatpak run --env=PYTHONPATH="$CODE" --command=python3 "$APP" -c "$1"; }
 mode() { gsettings get org.gnome.system.proxy mode; }
 step() { printf '\n== %s\n' "$1"; }
+expect() {      # expect WHAT ACTUAL WANTED
+    if [ "$2" != "$3" ]; then printf 'FAILED: %s is %s, not %s\n' "$1" "$2" "$3" >&2; exit 1; fi
+}
 
 step "The Flatpak runs and has the right version"
 version="$(sed -n 's/^Version: //p' "$ROOT/packaging/debian/control")"
-test "$(flatpak run "$APP" --version)" = "HelloShard $version"
+expect "version" "$(flatpak run "$APP" --version)" "HelloShard $version"
 
 step "It changes the real GNOME proxy settings, then puts them back"
+flatpak run --command=sh "$APP" -c 'echo "settings backend in the sandbox: $(gio-querymodules 2>/dev/null; ls /usr/lib/*/gio/modules 2>/dev/null | tr "\n" " ")"' || true
 gsettings set org.gnome.system.proxy mode none
 gsettings set org.gnome.system.proxy.http port 3128
 inside 'from helloshard import linuxproxy; linuxproxy.proxy_enable("127.0.0.1:8881")'
-test "$(mode)" = "'manual'"
-test "$(gsettings get org.gnome.system.proxy.https port)" = "8881"
+expect "mode on the host" "$(mode)" "'manual'"
+expect "https port on the host" "$(gsettings get org.gnome.system.proxy.https port)" "8881"
 test -f "$STATE/proxy-restore.json"        # in the folder it shares with the deb
 inside 'from helloshard import linuxproxy; linuxproxy.proxy_restore()'
-test "$(mode)" = "'none'"
-test "$(gsettings get org.gnome.system.proxy.http port)" = "3128"
+expect "mode on the host" "$(mode)" "'none'"
+expect "http port on the host" "$(gsettings get org.gnome.system.proxy.http port)" "3128"
 
 step "After a crash, the login entry puts the settings back"
 inside 'from helloshard import linuxproxy; linuxproxy.proxy_enable("127.0.0.1:8881")'
-test "$(mode)" = "'manual'"
+expect "mode on the host" "$(mode)" "'manual'"
 flatpak run "$APP" --login        # not set to turn on at login, so it only recovers
-test "$(mode)" = "'none'"
+expect "mode on the host" "$(mode)" "'none'"
 test ! -e "$STATE/proxy-restore.json"
 
 step "It shares one lock with the deb, so the two never run at once"
