@@ -40,20 +40,24 @@ jobs:
             dbus-run-session -- xvfb-run -a python3 tests/ui_smoke.py
   flatpak:
     name: Flatpak build
-    runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
-      options: --privileged
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6.8
-        with:
-          manifest-path: packaging/flatpak/io.github.SpiderX09.HelloShard.yml
-          bundle: helloshard.flatpak
-          # A restored cache can break the SDK update ("Invalid cross-device
-          # link"), and the build takes well under a minute without one.
-          cache: false
-          upload-artifact: false
+      - name: Install flatpak-builder and the GNOME SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          # Ubuntu's runners keep sandboxes from using user namespaces.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.gnome.Sdk//51 org.gnome.Platform//51
+      - name: Build the bundle
+        run: |
+          flatpak-builder --user --disable-rofiles-fuse --force-clean --repo=repo build \
+            packaging/flatpak/io.github.SpiderX09.HelloShard.yml
+          # Names Flathub, so installing the bundle can fetch the runtime.
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo helloshard.flatpak io.github.SpiderX09.HelloShard
       - uses: actions/upload-artifact@v4
         with:
           name: flatpak
