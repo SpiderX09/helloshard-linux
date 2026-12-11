@@ -84,6 +84,17 @@ While on, HelloShard sets your user's GNOME HTTP and HTTPS proxy to its own addr
 
 The package also adds a login task that restores the old values after a crash or power loss. It does nothing otherwise.
 
+It also adds HelloShard's apt repository, so updates arrive with your other software updates:
+
+| Location | Contents |
+| --- | --- |
+| `/etc/apt/sources.list.d/helloshard.sources` | Where updates come from: `https://spiderx09.github.io/helloshard-linux/apt` |
+| `/usr/share/keyrings/helloshard-archive-keyring.asc` | The key that signs the repository. apt accepts nothing from the repository that this key did not sign. |
+
+To stop updates from the repository, delete the sources file. Later versions of the package will not add it back. `sudo apt purge helloshard-linux` removes both files.
+
+Your settings:
+
 | Location | Contents |
 | --- | --- |
 | `~/.config/sniper/` | Your settings |
@@ -106,11 +117,14 @@ The folder names come from the app's earlier name. They stay the same so that up
 | `src/helloshard/autostart.py`, `updates.py`, `diagnostics.py` | Turn on at login, update check, bug report details |
 | `src/helloshard/linuxproxy.py` | Reading and restoring GNOME proxy settings |
 | `packaging/` | The Debian package and icons |
+| `packaging/apt/` | The apt repository: builder, signing key, sources file |
 | `tests/` | Automated tests |
 
 ## Making a release
 
 1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps and `CHANGELOG.md`.
-2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.1.2 && git push origin v2.1.2`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.2.0 && git push origin v2.2.0`.
 
-GitHub then tests it, builds the package and publishes the release.
+GitHub then tests it, builds the package, publishes the release and updates the apt repository on GitHub Pages. The repository is signed with the key in the `APT_SIGNING_KEY` secret. Its public half is `packaging/apt/helloshard-archive-keyring.asc`, which the package installs, and the release fails if the two do not match.
+
+A lost signing key cannot simply be replaced: installed copies trust only the old one. A new key has to ship in a release signed with the old key first.

@@ -115,6 +115,7 @@ def steps():
 
     w._check_updates()
     yield from until(lambda: "9.9.9" in banner(w))
+    assert ("software updates" in banner(w)) == ui.updates.comes_with_system_updates()
 
     w.set_login.set_active(True)
     assert ui.autostart.is_enabled()

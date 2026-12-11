@@ -8,12 +8,22 @@ from __future__ import annotations
 import json
 import re
 import urllib.request
+from pathlib import Path
 
 from helloshard import REPOSITORY, __version__
 
 RELEASES_URL = f"{REPOSITORY}/releases/latest"
 _API_URL = "https://api.github.com/repos/SpiderX09/helloshard-linux/releases/latest"
 _MAX_REPLY = 1 << 20
+
+
+# Added by the package; the user may delete it to stop updates from apt.
+APT_SOURCES = Path("/etc/apt/sources.list.d/helloshard.sources")
+
+
+def comes_with_system_updates():
+    """True when new versions install with the system's software updates."""
+    return APT_SOURCES.exists()
 
 
 def parse_version(text):

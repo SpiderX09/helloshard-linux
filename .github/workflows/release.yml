@@ -31,3 +31,33 @@ jobs:
           printf '\nSHA-256: `%s`\n' "$(sha256sum dist/*.deb | cut -d" " -f1)" >> notes.md
           gh release create "$GITHUB_REF_NAME" dist/*.deb --verify-tag \
             --title "HelloShard $version" --notes-file notes.md
+      - name: Build the signed apt repository
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          export GNUPGHOME="$(mktemp -d)"
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --import
+          key="$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')"
+          # The key that signs must be the one the package tells apt to trust.
+          gpg --batch --import packaging/apt/helloshard-archive-keyring.asc
+          test "$(gpg --show-keys --with-colons packaging/apt/helloshard-archive-keyring.asc \
+                  | awk -F: '/^fpr/ {print $10; exit}')" = "$key"
+          python3 packaging/apt/build-repo.py site/apt dist/*.deb --key "$key"
+          cp packaging/apt/index.html site/index.html
+          cp packaging/apt/helloshard-archive-keyring.asc site/apt/
+          rm -rf "$GNUPGHOME"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}apt/
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
