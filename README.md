@@ -1,58 +1,72 @@
 <div align="center">
 
-<img src="packaging/helloshard.svg" alt="HelloShard app icon" width="112">
+<img src="packaging/helloshard.svg" alt="" width="128">
 
-# HelloShard for Linux
+# HelloShard
 
-**A small GNOME desktop proxy that splits TLS ClientHello traffic into tiny pieces.**
+**Open sites that your network blocks by name. One button, made for GNOME.**
 
-[Download for Ubuntu](https://github.com/SpiderX09/helloshard-linux/releases/latest) · [How it works and limitations](README-LINUX.md) · [Upstream project](https://github.com/Reuzola/SNIper)
+[![Latest release](https://img.shields.io/github/v/release/SpiderX09/helloshard-linux?label=release&color=6969bd)](https://github.com/SpiderX09/helloshard-linux/releases/latest)
+[![MIT license](https://img.shields.io/badge/license-MIT-6969bd)](LICENSE)
+![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu-26.04-fa675a)
+![GTK 4](https://img.shields.io/badge/GTK_4-libadwaita-fa675a)
+
+[**Download**](https://github.com/SpiderX09/helloshard-linux/releases/latest) · [Guide](docs/guide.md) · [Changelog](CHANGELOG.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
+  <img src="docs/images/home-light.png" alt="HelloShard's Home page with the proxy on, showing uptime and connection counts" width="420">
+</picture>
 
 </div>
 
-HelloShard runs a local HTTP proxy and fragments the TLS ClientHello during connection setup. This can help on networks that block connections by inspecting the TLS SNI hostname. It is an application-layer proxy, not a VPN.
+## What it does
+
+When you open a secure site, your browser first sends a *ClientHello* message that names the site in readable text. Some networks look for that name and block the connection.
+
+HelloShard runs a small proxy on your own computer that sends the message in tiny pieces, so simple filters never see the whole name. It can also look up sites over encrypted DNS, so the network cannot see or alter the answers.
+
+**It is not a VPN.** It does not hide your IP address or add encryption to your traffic, and it will not get past every filter. See [what it can and cannot do](docs/guide.md#limits).
+
+## Features
+
+- **One button.** Turns the proxy on for your whole GNOME session, and puts your old settings back when you turn it off, log out, or recover from a crash.
+- **Secure DNS.** Encrypted lookups that move to another server when one is blocked, or use your own resolver, such as NextDNS.
+- **Live activity.** See and search every connection as it happens.
+- **Feels native.** GTK 4 and libadwaita, light and dark themes, keyboard shortcuts, and narrow windows.
+- **No root, no account, no tracking.** It runs as you and keeps its settings on your computer.
+
+| Activity | Settings |
+| :---: | :---: |
+| <img src="docs/images/activity-light.png" alt="The searchable activity log" width="360"> | <img src="docs/images/settings-light.png" alt="The settings page" width="360"> |
 
 ## Install
 
-Download `helloshard-linux_1.2.1+linux14_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then install it:
+You need Ubuntu 26.04 with GNOME. Download `helloshard-linux_1.2.1+linux15_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
 
 ```sh
-sudo apt install "$HOME/Downloads/helloshard-linux_1.2.1+linux14_all.deb"
+sudo apt install "$HOME/Downloads/helloshard-linux_1.2.1+linux15_all.deb"
 ```
 
-Open **HelloShard** from the Applications menu. Press **Start proxy** to enable the proxy for your GNOME session, then **Stop proxy** to restore the previous settings. Remove the app with:
+Open **HelloShard** from your apps and press the power button. To remove it:
 
 ```sh
 sudo apt purge helloshard-linux
 ```
 
-Installing the new package replaces the old `sniper-linux` package and keeps its saved preferences and proxy recovery state.
-
-## What it does
-
-- Sets the current user's GNOME HTTP and HTTPS proxy to HelloShard while it is running.
-- Restores the previous proxy values when stopped, and can recover them after an interrupted session.
-- Uses DNS-over-HTTPS by default. You can enter a custom DoH endpoint, such as a NextDNS profile URL.
-- Automatically saves your settings for the next launch.
-- Includes a one-click desktop launcher and needs no root access to run.
-
-For compatibility with existing installations, saved settings and proxy recovery data remain under `~/.config/sniper/` and `~/.local/state/sniper/`.
-
-## Requirements and limits
-
-The package targets Ubuntu 26.04.1 LTS with GNOME on 64-bit Intel/AMD. Other distributions and desktop environments have not been tested.
-
-HelloShard does not hide your IP address or encrypt general internet traffic. It only handles traffic from applications that use the GNOME system proxy; some apps use their own proxy settings, and HTTP/3 traffic does not pass through this proxy. Results depend on the network and filtering method. See [README-LINUX.md](README-LINUX.md) for details and troubleshooting.
-
-## Run or build from source
-
-Requirements: Python 3, Tkinter, GNOME `gsettings`, and an active GNOME desktop session.
+## Run from source
 
 ```sh
-python3 src/run_helloshard.py
-bash packaging/build-deb.sh
+sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 python3-pytest
+git clone https://github.com/SpiderX09/helloshard-linux
+cd helloshard-linux
+python3 src/run_helloshard.py     # run the app
+python3 -m pytest                 # run the tests
+bash packaging/build-deb.sh       # build the package into dist/
 ```
 
-## Credit
+The [guide](docs/guide.md#source-layout) explains how the code is laid out. Bug reports and ideas are welcome in [Issues](https://github.com/SpiderX09/helloshard-linux/issues).
 
-HelloShard's proxy engine builds on the Python code and work of [Reuzola's SNIper project](https://github.com/Reuzola/SNIper). The original project and this Linux port are released under the MIT License; see [LICENSE](LICENSE).
+## Credits
+
+HelloShard's proxy engine builds on [SNIper by Reuzola](https://github.com/Reuzola/SNIper). Both are released under the [MIT License](LICENSE).

@@ -9,10 +9,10 @@ APP_DIR="$DATA_HOME/applications"
 ICON_DIR="$DATA_HOME/icons/hicolor/256x256/apps"
 SCALABLE_ICON_DIR="$DATA_HOME/icons/hicolor/scalable/apps"
 DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
-APP_LAUNCHER="$APP_DIR/helloshard.desktop"
+APP_LAUNCHER="$APP_DIR/io.github.SpiderX09.HelloShard.desktop"
 
 # Remove stale per-user launcher files from the previous app branding.
-python3 - "$APP_DIR/sniper.desktop" "$APP_DIR/sniper-linux.desktop" \
+python3 - "$APP_DIR/helloshard.desktop" "$APP_DIR/sniper.desktop" "$APP_DIR/sniper-linux.desktop" \
     "$DATA_HOME/icons/hicolor/256x256/apps/sniper.png" \
     "${DESKTOP_DIR:+$DESKTOP_DIR/SNIper.desktop}" <<'PY'
 import sys
@@ -32,7 +32,7 @@ cat > "$APP_LAUNCHER" <<EOF
 Version=1.0
 Type=Application
 Name=HelloShard
-Comment=Start or stop the local GNOME proxy
+Comment=Open sites that your network blocks by name
 Exec=python3 $PROJECT_DIR/src/run_helloshard.py
 Path=$PROJECT_DIR
 TryExec=python3
@@ -40,7 +40,6 @@ Icon=helloshard
 Terminal=false
 Categories=Network;
 StartupNotify=true
-StartupWMClass=helloshard
 EOF
 chmod 0755 "$APP_LAUNCHER"
 

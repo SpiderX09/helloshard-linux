@@ -8,6 +8,7 @@ constants now come from helloshard.config.
 """
 from __future__ import annotations
 
+import os
 import socket
 import base64
 import ssl
@@ -16,6 +17,7 @@ import threading
 import struct
 import secrets
 from collections import OrderedDict
+from concurrent.futures import Future
 from urllib.parse import urlsplit
 
 from helloshard import __version__
@@ -23,6 +25,9 @@ from helloshard.config import (
     DOH_SERVERS,
     PLAIN_DNS_SERVERS,
     DOH_TIMEOUT,
+    DOH_ATTEMPT_TIMEOUT,
+    DOH_RETRY_AFTER,
+    DNS_TTL_MAX,
     UDP_DNS_TIMEOUT,
     RESOLVE_BUDGET,
     DNS_CACHE_MAX,
@@ -66,7 +71,7 @@ def _cache_get(hostname):
         if entry is None:
             return None
         ip, expires = entry
-        if time.time() >= expires:
+        if time.monotonic() >= expires:
             _dns_cache.pop(hostname, None)
             return None
         _dns_cache.move_to_end(hostname)
@@ -75,7 +80,7 @@ def _cache_get(hostname):
 
 def _cache_put(hostname, ip, ttl):
     with _dns_lock:
-        _dns_cache[hostname] = (ip, time.time() + ttl)
+        _dns_cache[hostname] = (ip, time.monotonic() + min(ttl, DNS_TTL_MAX))
         _dns_cache.move_to_end(hostname)
         while len(_dns_cache) > DNS_CACHE_MAX:
             _dns_cache.popitem(last=False)
@@ -95,7 +100,7 @@ def _neg_cache_get(hostname):
         if entry is None:
             return None
         expires, reason = entry
-        if time.time() >= expires:
+        if time.monotonic() >= expires:
             _dns_neg_cache.pop(hostname, None)
             return None
         _dns_neg_cache.move_to_end(hostname)
@@ -104,10 +109,84 @@ def _neg_cache_get(hostname):
 
 def _neg_cache_put(hostname, reason, ttl):
     with _dns_lock:
-        _dns_neg_cache[hostname] = (time.time() + ttl, reason)
+        _dns_neg_cache[hostname] = (time.monotonic() + ttl, reason)
         _dns_neg_cache.move_to_end(hostname)
         while len(_dns_neg_cache) > DNS_CACHE_MAX:
             _dns_neg_cache.popitem(last=False)
+
+
+# Built-in DoH servers that failed lately, and until when they are tried last.
+_doh_retry_at: "dict[str, float]" = {}
+
+
+def clear_caches():
+    """Forget every answer and server failure. Called when a session starts,
+    since the network may have changed since the last one."""
+    with _dns_lock:
+        _dns_cache.clear()
+        _dns_neg_cache.clear()
+        _doh_retry_at.clear()
+
+
+def _doh_mark(server, ok):
+    with _dns_lock:
+        if ok:
+            _doh_retry_at.pop(server, None)
+        else:
+            _doh_retry_at[server] = time.monotonic() + DOH_RETRY_AFTER
+
+
+def _doh_demoted(server):
+    with _dns_lock:
+        return time.monotonic() < _doh_retry_at.get(server, 0.0)
+
+
+# ── Local names ───────────────────────────────────────────────────────────────
+# Names that only this machine or network knows. Public DNS answers NXDOMAIN
+# for them, which would make routers, NAS boxes and dev hosts unreachable.
+_LOCAL_SUFFIXES = (".localhost", ".local", ".lan", ".home", ".internal",
+                   ".intranet", ".localdomain", ".home.arpa")
+_HOSTS_FILE = "/etc/hosts"
+_hosts_cache: tuple = (None, {})
+
+
+def _hosts_names():
+    """{name: ip} from /etc/hosts (IPv4 preferred), re-read when it changes."""
+    global _hosts_cache
+    try:
+        stat = os.stat(_HOSTS_FILE)
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        if _hosts_cache[0] == stamp:
+            return _hosts_cache[1]
+        names = {}
+        with open(_HOSTS_FILE, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                fields = line.split("#", 1)[0].split()
+                if not fields or not _is_ip(fields[0]):
+                    continue
+                for name in fields[1:]:
+                    name = name.lower()
+                    if name not in names or (":" in names[name]
+                                             and ":" not in fields[0]):
+                        names[name] = fields[0]
+    except OSError:
+        return {}
+    _hosts_cache = (stamp, names)
+    return names
+
+
+def _is_local_name(hostname):
+    name = hostname.rstrip(".").lower()
+    return "." not in name or name.endswith(_LOCAL_SUFFIXES)
+
+
+def _system_lookup(hostname):
+    info = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
+    for family in (socket.AF_INET, socket.AF_INET6):
+        for fam, _t, _p, _c, sa in info:
+            if fam == family:
+                return sa[0]
+    raise socket.gaierror(f"no usable address for {hostname}")
 
 
 def _negative_error(hostname, reason):
@@ -543,6 +622,9 @@ def _fragmented_https_get(server_host, path_with_query, headers, timeout,
 
     Returns (status, body). Raises on connect / handshake / read errors.
     """
+    # `timeout` bounds the whole request. Applied per read, a server sending a
+    # byte at a time could hold a lookup open indefinitely.
+    deadline = time.monotonic() + timeout
     sock = socket.create_connection((server_host, port), timeout=timeout)
     try:
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -565,7 +647,10 @@ def _fragmented_https_get(server_host, path_with_query, headers, timeout,
                 sock.sendall(pending)
 
         def _pull():
-            sock.settimeout(timeout)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("DoH request timed out")
+            sock.settimeout(remaining)
             chunk = sock.recv(16384)
             if not chunk:
                 raise OSError("EOF during TLS exchange")
@@ -642,18 +727,20 @@ def validate_custom_doh_url(url):
     if not url or not url.strip():
         return None
     value = url.strip()
+    if any(c.isspace() or not c.isprintable() for c in value):
+        raise ValueError("The DoH URL cannot contain spaces")
     parsed = urlsplit(value)
     if (parsed.scheme.lower() != "https" or not parsed.hostname
             or parsed.username or parsed.password or parsed.fragment):
-        raise ValueError("Use an HTTPS DoH URL, for example https://dns.nextdns.io/PROFILE_ID")
+        raise ValueError("Use an https:// address, for example https://dns.nextdns.io/PROFILE_ID")
     try:
         parsed.port
     except ValueError as exc:
         raise ValueError("Custom DoH URL has an invalid port") from exc
     try:
-        (parsed.path + parsed.query).encode("ascii")
+        (parsed.hostname + parsed.path + parsed.query).encode("ascii")
     except UnicodeEncodeError as exc:
-        raise ValueError("Custom DoH URL path must use ASCII characters") from exc
+        raise ValueError("The DoH URL can only use plain ASCII characters") from exc
     return value
 
 
@@ -685,7 +772,7 @@ def _doh_lookup(hostname, qtype_name, qtype_num, log_q, deadline=None,
         parsed = urlsplit(custom_doh_url)
         server_host = parsed.hostname
         port = parsed.port or 443
-        path = parsed.path or "/dns-query"
+        path = parsed.path if parsed.path not in ("", "/") else "/dns-query"
         if parsed.query:
             path = f"{path}?{parsed.query}"
         shown_host = f"[{server_host}]" if ":" in server_host else server_host
@@ -704,12 +791,15 @@ def _doh_lookup(hostname, qtype_name, qtype_num, log_q, deadline=None,
             host_header = shown_host
             servers.append((srv, server_host, port, server_host, host_header,
                             parsed.path or "/dns-query"))
+        # Stable sort: servers that failed recently go last, so one blocked
+        # resolver does not slow down every lookup.
+        servers.sort(key=lambda entry: _doh_demoted(entry[0]))
 
     for srv, server_host, port, tls_hostname, host_header, path in servers:
         try:
             if _is_ip(server_host) and _skip_unroutable(server_host):
                 continue
-            timeout = DOH_TIMEOUT
+            timeout = DOH_TIMEOUT if custom_doh_url else DOH_ATTEMPT_TIMEOUT
             if deadline is not None:
                 timeout = min(timeout, deadline - time.monotonic())
                 if timeout < _MIN_ATTEMPT_SECS:
@@ -734,8 +824,10 @@ def _doh_lookup(hostname, qtype_name, qtype_num, log_q, deadline=None,
             if status != 200 or len(body) < 12:
                 log_q.put(("DEBUG",
                            f"DoH  {srv} returned HTTP {status} for {hostname}"))
+                _doh_mark(srv, False)
                 continue
             outcome, data = _parse_dns_response(body, tid, qtype_num)
+            _doh_mark(srv, outcome != _DNS_TRANSPORT_FAIL)
             if outcome == _DNS_OK:
                 ip, ttl = data
                 log_q.put(("DEBUG",
@@ -756,6 +848,7 @@ def _doh_lookup(hostname, qtype_name, qtype_num, log_q, deadline=None,
             # IP SAN, or the TLS connection is being intercepted by a MITM CA
             # trusted on this machine. Counted so the pass can flag it loudly.
             cert_failures += 1
+            _doh_mark(srv, False)
             log_q.put(("DEBUG",
                        f"DoH  {srv}: certificate verification failed: {e}"))
             last_err = e
@@ -763,6 +856,7 @@ def _doh_lookup(hostname, qtype_name, qtype_num, log_q, deadline=None,
             log_q.put(("DEBUG",
                        f"DoH  {srv} failed for {hostname} ({qtype_name}): "
                        f"{type(e).__name__}: {e}"))
+            _doh_mark(srv, False)
             last_err = e
     if last_err is not None:
         if cert_failures:
@@ -788,10 +882,45 @@ def resolve_doh(hostname, use_doh, log_q, custom_doh_url=None):
     guessed. The gate is a transport check layered *around* resolution; it
     leaves the DNS-trust invariants below completely untouched.
     """
-    ip = _resolve_name(hostname, use_doh, log_q, custom_doh_url=custom_doh_url)
     if _is_ip(hostname):
-        return ip
+        return hostname
+    if use_doh:
+        listed = _hosts_names().get(hostname.rstrip(".").lower())
+        if listed is not None:
+            return listed
+        if _is_local_name(hostname):
+            return _system_lookup(hostname)
+    ip = _resolve_shared(hostname, use_doh, log_q, custom_doh_url)
     return _routable_or_raise(hostname, ip, log_q)
+
+
+_inflight: "dict[tuple, Future]" = {}
+_inflight_lock = threading.Lock()
+
+
+def _resolve_shared(hostname, use_doh, log_q, custom_doh_url):
+    """Run one lookup per name at a time. A page opening many connections to
+    one host shares a single lookup, including its failure."""
+    key = (hostname, use_doh, custom_doh_url)
+    with _inflight_lock:
+        pending = _inflight.get(key)
+        leader = pending is None
+        if leader:
+            pending = _inflight[key] = Future()
+    if not leader:
+        return pending.result()
+    try:
+        ip = _resolve_name(hostname, use_doh, log_q,
+                           custom_doh_url=custom_doh_url)
+    except BaseException as exc:
+        pending.set_exception(exc)
+        raise
+    else:
+        pending.set_result(ip)
+        return ip
+    finally:
+        with _inflight_lock:
+            _inflight.pop(key, None)
 
 
 def _resolve_name(hostname, use_doh, log_q, custom_doh_url=None):
@@ -809,14 +938,7 @@ def _resolve_name(hostname, use_doh, log_q, custom_doh_url=None):
     if _is_ip(hostname):
         return hostname
     if not use_doh:
-        info = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
-        for fam, _t, _p, _c, sa in info:
-            if fam == socket.AF_INET:
-                return sa[0]
-        for fam, _t, _p, _c, sa in info:
-            if fam == socket.AF_INET6:
-                return sa[0]
-        raise socket.gaierror(f"no usable address for {hostname}")
+        return _system_lookup(hostname)
 
     cache_key = f"{custom_doh_url.strip()}|{hostname}" if custom_doh_url else hostname
     cached = _cache_get(cache_key)
@@ -954,11 +1076,4 @@ def _resolve_name(hostname, use_doh, log_q, custom_doh_url=None):
         raise socket.gaierror(
             getattr(socket, "EAI_AGAIN", -3),
             f"could not resolve {hostname} within {RESOLVE_BUDGET:.0f}s")
-    info = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
-    for fam, _t, _p, _c, sa in info:
-        if fam == socket.AF_INET:
-            return sa[0]
-    for fam, _t, _p, _c, sa in info:
-        if fam == socket.AF_INET6:
-            return sa[0]
-    raise socket.gaierror(f"no usable address for {hostname}")
+    return _system_lookup(hostname)

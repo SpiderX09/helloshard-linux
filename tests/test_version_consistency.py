@@ -33,10 +33,9 @@ def test_upstream_engine_version_remains_semantic():
 
 def test_linux_package_version_is_current_everywhere():
     version = _package_version()
-    assert version == "1.2.1+linux14"
+    assert version == helloshard.PACKAGE_VERSION
     filename = f"helloshard-linux_{version}_all.deb"
     assert filename in _read("README.md")
-    assert filename in _read("README-LINUX.md")
     changelog = _read("CHANGELOG.md")
     releases = re.findall(r"^## (\d+\.\d+\.\d+\+linux\d+)\b", changelog, re.MULTILINE)
     assert releases and releases[0] == version

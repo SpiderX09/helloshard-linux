@@ -1,46 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
   <title id="title">HelloShard</title>
+  <!-- A "hello" speech bubble, cracked in two, with one shard pushed off. -->
   <defs>
-    <linearGradient id="loop" x1=".18" y1=".12" x2=".88" y2=".92">
-      <stop offset="0" stop-color="#7772ca"/>
-      <stop offset=".5" stop-color="#6969bd"/>
-      <stop offset="1" stop-color="#595faa"/>
+    <linearGradient id="tile" x1="0" y1="0" x2=".6" y2="1">
+      <stop offset="0" stop-color="#827de6"/>
+      <stop offset="1" stop-color="#45449f"/>
     </linearGradient>
-    <linearGradient id="shard" x1=".12" y1=".05" x2=".9" y2=".95">
-      <stop offset="0" stop-color="#ff806b"/>
-      <stop offset=".55" stop-color="#fa675a"/>
-      <stop offset="1" stop-color="#e9514f"/>
+    <linearGradient id="shard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffa585"/>
+      <stop offset="1" stop-color="#f4554f"/>
     </linearGradient>
-    <clipPath id="loopClip">
-      <path fill-rule="evenodd" d="M132 19
-        C109 17 83 17 64 24 C43 32 32 48 27 72
-        C21 98 21 140 27 166 C33 198 51 219 81 232
-        C109 244 146 243 174 230 C207 215 226 187 234 151
-        C240 122 235 68 222 42 C214 26 195 20 171 19
-        C157 18 144 18 132 19 Z
-        M126 73 C108 72 96 88 88 108 C80 128 80 149 94 164
-        C106 177 128 181 145 170 C162 159 168 132 159 106
-        C153 86 140 74 126 73 Z"/>
-    </clipPath>
+    <linearGradient id="bubble" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e6e5fb"/>
+    </linearGradient>
+    <clipPath id="left"><path d="M0 0 H182 L134 105 L163 116 L128 179 L84 256 H0 Z"/></clipPath>
+    <clipPath id="right"><path d="M256 0 H202 L154 97 L183 108 L148 171 L104 256 H256 Z"/></clipPath>
   </defs>
-
-  <path fill="url(#loop)" fill-rule="evenodd" d="M132 19
-    C109 17 83 17 64 24 C43 32 32 48 27 72
-    C21 98 21 140 27 166 C33 198 51 219 81 232
-    C109 244 146 243 174 230 C207 215 226 187 234 151
-    C240 122 235 68 222 42 C214 26 195 20 171 19
-    C157 18 144 18 132 19 Z
-    M126 73 C108 72 96 88 88 108 C80 128 80 149 94 164
-    C106 177 128 181 145 170 C162 159 168 132 159 106
-    C153 86 140 74 126 73 Z"/>
-
-  <path clip-path="url(#loopClip)" fill="#53569f" opacity=".42"
-    d="M131 19 C130 43 123 61 108 82 C124 70 144 69 165 81
-       L181 34 C161 25 145 20 131 19 Z"/>
-
-  <path fill="url(#shard)" d="M132 20
-    C158 18 193 19 218 27 C231 43 233 71 230 98
-    L151 151 Z"/>
-  <path fill="#ff937b" opacity=".78" d="M132 20 L218 27 L174 82 Z"/>
-  <path fill="#ed5551" opacity=".55" d="M174 82 L230 98 L151 151 Z"/>
+  <rect x="16" y="22" width="224" height="222" rx="54" fill="#302f7c"/>
+  <rect x="16" y="12" width="224" height="222" rx="54" fill="url(#tile)"/>
+  <path clip-path="url(#left)" fill="url(#bubble)" d="M92 58 H164 A44 44 0 0 1 208 102 V124 A44 44 0 0 1 164 168 H114 L82 199 Q74 206 74 195 V164 A44 44 0 0 1 48 124 V102 A44 44 0 0 1 92 58 Z"/>
+  <g transform="translate(4 -4)">
+    <path clip-path="url(#right)" fill="url(#shard)" d="M92 58 H164 A44 44 0 0 1 208 102 V124 A44 44 0 0 1 164 168 H114 L82 199 Q74 206 74 195 V164 A44 44 0 0 1 48 124 V102 A44 44 0 0 1 92 58 Z"/>
+  </g>
 </svg>

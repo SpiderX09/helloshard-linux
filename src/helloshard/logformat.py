@@ -1,6 +1,6 @@
 """Friendly log formatter — translates raw proxy events into readable lines
 for normal (non-verbose) mode. Verbose mode shows the original messages.
-Moved verbatim from the embedded original; only the surrounding module changed.
+
 """
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import re
 _RX_STARTED = re.compile(
     r"^Proxy started on 127\.0\.0\.1:(?P<port>\d+)\s+\|\s+fragment=(?P<frag>\d+)B\s+\|\s+DoH=(?P<doh>on|off)$"
 )
-_RX_CONNECT = re.compile(r"^CONNECT\s+(?P<host>[^\s:]+):(?P<port>\d+)$")
-_RX_FRAG    = re.compile(r"^\[frag\s+\d+B\]\s+(?P<host>[^\s:]+):(?P<port>\d+)$")
+_RX_CONNECT = re.compile(r"^CONNECT\s+(?P<host>\S+):(?P<port>\d+)$")
+_RX_FRAG    = re.compile(r"^\[frag\s+\d+B\]\s+(?P<host>\S+):(?P<port>\d+)$")
 _RX_HTTP    = re.compile(r"^(?P<method>GET|POST|PUT|DELETE|HEAD|OPTIONS|PATCH)\s+(?P<url>\S+)")
 _RX_DOH_FAIL    = re.compile(r"^All DoH servers failed \((?P<host>[^)]+)\):.*->\s+trying public UDP DNS$")
 _RX_UDP_OK      = re.compile(r"^Resolved (?P<host>\S+) via public UDP DNS -> (?P<ip>\S+)$")
@@ -21,9 +21,9 @@ _RX_V6_TCP_OK   = re.compile(r"^Resolved (?P<host>\S+) via public TCP DNS \(IPv6
 _RX_UDP_FAIL    = re.compile(r"^Public DNS unavailable for (?P<host>\S+)\s+->\s+system DNS$")
 # Authoritative DNS negatives surface through the generic "Could not connect"
 # error, so these two must be tried BEFORE _RX_NOCON (they share its prefix).
-_RX_NOCON_NX     = re.compile(r"^Could not connect to (?P<host>[^:]+):(?P<port>\d+)\s+->\s+.*NXDOMAIN")
-_RX_NOCON_NOADDR = re.compile(r"^Could not connect to (?P<host>[^:]+):(?P<port>\d+)\s+->\s+.*no usable address")
-_RX_NOCON   = re.compile(r"^Could not connect to (?P<host>[^:]+):(?P<port>\d+)\s+->")
+_RX_NOCON_NX     = re.compile(r"^Could not connect to (?P<host>\S+):(?P<port>\d+)\s+->\s+.*NXDOMAIN")
+_RX_NOCON_NOADDR = re.compile(r"^Could not connect to (?P<host>\S+):(?P<port>\d+)\s+->\s+.*no usable address")
+_RX_NOCON   = re.compile(r"^Could not connect to (?P<host>\S+):(?P<port>\d+)\s+->")
 _RX_HTTPERR = re.compile(r"^HTTP relay error:")
 _RX_BADPORT = re.compile(r"^Bad port in URL:")
 _RX_ACCEPT  = re.compile(r"^Accept error")

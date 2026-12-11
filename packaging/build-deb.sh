@@ -30,6 +30,7 @@ mkdir -p "$ROOT/DEBIAN" \
          "$ROOT/usr/lib/helloshard-linux/packaging" \
          "$ROOT/usr/bin" \
          "$ROOT/usr/share/applications" \
+         "$ROOT/etc/xdg/autostart" \
          "$ROOT/usr/share/icons/hicolor/256x256/apps" \
          "$ROOT/usr/share/icons/hicolor/scalable/apps"
 install -m 0644 "$CONTROL_FILE" "$ROOT/DEBIAN/control"
@@ -44,11 +45,11 @@ shutil.copytree(
 )
 PY
 install -m 0644 "$PROJECT_DIR/LICENSE" "$ROOT/usr/lib/helloshard-linux/LICENSE"
-install -m 0644 "$PROJECT_DIR/README-LINUX.md" "$ROOT/usr/lib/helloshard-linux/README-LINUX.md"
+install -m 0644 "$PROJECT_DIR/docs/guide.md" "$ROOT/usr/lib/helloshard-linux/guide.md"
 install -m 0644 "$PROJECT_DIR/packaging/helloshard.png" \
     "$ROOT/usr/lib/helloshard-linux/packaging/helloshard.png"
-install -m 0644 "$PROJECT_DIR/packaging/helloshard-header.png" \
-    "$ROOT/usr/lib/helloshard-linux/packaging/helloshard-header.png"
+install -m 0644 "$PROJECT_DIR/packaging/helloshard.svg" \
+    "$ROOT/usr/lib/helloshard-linux/packaging/helloshard.svg"
 install -m 0644 "$PROJECT_DIR/packaging/helloshard.png" \
     "$ROOT/usr/share/icons/hicolor/256x256/apps/helloshard.png"
 install -m 0644 "$PROJECT_DIR/packaging/helloshard.svg" \
@@ -60,21 +61,35 @@ exec /usr/bin/python3 /usr/lib/helloshard-linux/src/run_helloshard.py "$@"
 EOF
 chmod 0755 "$ROOT/usr/bin/helloshard"
 
-cat > "$ROOT/usr/share/applications/helloshard.desktop" <<'EOF'
+cat > "$ROOT/usr/share/applications/io.github.SpiderX09.HelloShard.desktop" <<'EOF'
 [Desktop Entry]
 Version=1.0
 Type=Application
 Name=HelloShard
-Comment=Start or stop the local GNOME proxy
+Comment=Open sites that your network blocks by name
 Exec=/usr/bin/helloshard
 TryExec=/usr/bin/helloshard
 Icon=helloshard
 Terminal=false
 Categories=Network;
 StartupNotify=true
-StartupWMClass=helloshard
 EOF
-chmod 0644 "$ROOT/usr/share/applications/helloshard.desktop"
+chmod 0644 "$ROOT/usr/share/applications/io.github.SpiderX09.HelloShard.desktop"
+
+# At login, undo proxy settings left behind by a crash or power loss. Without
+# this the user would be offline until they happened to open HelloShard.
+cat > "$ROOT/etc/xdg/autostart/io.github.SpiderX09.HelloShard.Recover.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=HelloShard proxy recovery
+Comment=Restore proxy settings after an interrupted session
+Exec=/usr/bin/helloshard --recover
+TryExec=/usr/bin/helloshard
+OnlyShowIn=GNOME;
+NoDisplay=true
+Terminal=false
+EOF
+printf '/etc/xdg/autostart/io.github.SpiderX09.HelloShard.Recover.desktop\n' > "$ROOT/DEBIAN/conffiles"
 
 find "$ROOT" -type d -exec chmod 0755 {} +
 find "$ROOT" -type f -exec chmod 0644 {} +

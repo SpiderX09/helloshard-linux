@@ -1,0 +1,313 @@
+"""Regression tests for bugs fixed in 1.2.1+linux15."""
+from __future__ import annotations
+
+import queue
+import socket
+import threading
+import time
+
+import pytest
+
+import helloshard.app as app
+import helloshard.dns as dns
+import helloshard.linuxproxy as linuxproxy
+import helloshard.proxy as proxy
+import helloshard.server as server_module
+from helloshard.logformat import friendly_format
+
+
+def _serve(handler):
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def loop():
+        while True:
+            client, _ = listener.accept()
+            threading.Thread(target=handler, args=(client,), daemon=True).start()
+
+    threading.Thread(target=loop, daemon=True).start()
+    return listener.getsockname()[1]
+
+
+def _client():
+    port = _serve(lambda c: proxy.handle_client(c, False, 2, queue.Queue()))
+    client = socket.create_connection(("127.0.0.1", port))
+    client.settimeout(3)
+    return client
+
+
+def _read_until_closed(sock):
+    data = b""
+    while True:
+        chunk = sock.recv(4096)
+        if not chunk:
+            return data
+        data += chunk
+
+
+def _connect(client, port, extra=b""):
+    client.sendall(b"CONNECT 127.0.0.1:%d HTTP/1.1\r\n\r\n" % port + extra)
+    # One byte at a time: the tunnel's first data may follow immediately.
+    reply = b""
+    while not reply.endswith(b"\r\n\r\n"):
+        byte = client.recv(1)
+        assert byte, reply
+        reply += byte
+    assert reply.startswith(b"HTTP/1.1 200")
+
+
+# ── Tunnels ──────────────────────────────────────────────────────────────────
+
+def test_server_first_protocols_do_not_hang():
+    def ssh(sock):
+        sock.sendall(b"SSH-2.0-test\r\n")
+        sock.recv(1)
+
+    client = _client()
+    _connect(client, _serve(ssh))
+    assert client.recv(100) == b"SSH-2.0-test\r\n"
+
+
+def test_data_sent_with_connect_is_not_lost():
+    client = _client()
+    _connect(client, _serve(lambda s: s.sendall(b"got:" + s.recv(99))), b"early")
+    assert client.recv(100) == b"got:early"
+
+
+def test_half_close_still_delivers_the_reply():
+    def reply_after_eof(sock):
+        body = _read_until_closed(sock)
+        sock.sendall(b"len=%d" % len(body))
+        sock.close()
+
+    client = _client()
+    _connect(client, _serve(reply_after_eof))
+    client.sendall(b"x" * 5000)
+    client.shutdown(socket.SHUT_WR)
+    assert _read_until_closed(client) == b"len=5000"
+
+
+def test_split_client_hello_is_reassembled():
+    ours, theirs = socket.socketpair()
+    record = b"\x16\x03\x01" + (600).to_bytes(2, "big") + b"\x01" + b"h" * 599
+
+    def send():
+        for part in (record[:3], record[3:200], record[200:]):
+            theirs.sendall(part)
+            time.sleep(0.05)
+
+    threading.Thread(target=send, daemon=True).start()
+    assert proxy._read_client_hello(ours, b"") == record
+    assert proxy.is_client_hello(record)
+
+
+# ── Plain HTTP ───────────────────────────────────────────────────────────────
+
+def test_reused_connection_never_reaches_the_wrong_site():
+    seen = []
+
+    def site(sock):
+        # Deliberately ignores "Connection: close".
+        while True:
+            data = sock.recv(4096)
+            if not data:
+                return
+            seen.append(data)
+            sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\nA")
+
+    port = _serve(site)
+    client = _client()
+    client.sendall(b"GET http://127.0.0.1:%d/ HTTP/1.1\r\nHost: a\r\n\r\n" % port)
+    assert client.recv(4096).endswith(b"A")
+    client.sendall(b"GET http://other.example/secret HTTP/1.1\r\nHost: b\r\n\r\n")
+    assert client.recv(4096) == b""
+    assert len(seen) == 1 and b"Connection: close" in seen[0]
+
+
+def test_post_body_is_forwarded_in_full():
+    received = []
+
+    def site(sock):
+        data = b""
+        while not data.endswith(b"END"):
+            data += sock.recv(65536)
+        received.append(data)
+        sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        sock.close()
+
+    body = b"b" * 100000 + b"END"
+    client = _client()
+    client.sendall(b"POST http://127.0.0.1:%d/ HTTP/1.1\r\nContent-Length: %d\r\n\r\n"
+                   % (_serve(site), len(body)))
+    client.sendall(body)
+    assert _read_until_closed(client).endswith(b"ok")
+    assert received[0].endswith(b"\r\n\r\n" + body)
+
+
+def test_body_length_is_unknown_for_chunked_upgrade_and_bad_values():
+    assert proxy._body_length(b"Host: a\r\n\r\n") == 0
+    assert proxy._body_length(b"Content-Length: 12\r\n\r\n") == 12
+    for line in (b"Transfer-Encoding: chunked", b"Upgrade: websocket", b"Content-Length: x"):
+        assert proxy._body_length(line + b"\r\n\r\n") is None
+
+
+def test_loops_through_any_loopback_name_are_refused():
+    for host in ("127.0.0.1", "127.0.0.2", "localhost", "LOCALHOST.", "::1",
+                 "[::1]", "0.0.0.0", "a.localhost"):
+        assert proxy._is_own_port(host, 8881, 8881), host
+    assert not proxy._is_own_port("127.0.0.1", 80, 8881)
+    assert not proxy._is_own_port("example.com", 8881, 8881)
+
+
+# ── DNS ──────────────────────────────────────────────────────────────────────
+
+def test_blocked_doh_server_is_tried_last_next_time(monkeypatch):
+    asked = []
+
+    def fake_get(host, *_args, **_kwargs):
+        asked.append(host)
+        if host == "1.1.1.1":
+            raise OSError("blocked")
+        return 200, b"x" * 12
+
+    dns.clear_caches()
+    monkeypatch.setattr(dns, "_fragmented_https_get", fake_get)
+    monkeypatch.setattr(dns, "_skip_unroutable", lambda ip: False)
+    monkeypatch.setattr(dns, "_parse_dns_response",
+                        lambda *_: (dns._DNS_OK, ("192.0.2.1", 60)))
+    for _ in range(2):
+        assert dns._doh_lookup("a.example", "A", 1, queue.Queue())[0] == dns._DNS_OK
+    dns.clear_caches()
+    assert asked == ["1.1.1.1", "8.8.8.8", "8.8.8.8"]
+
+
+def test_simultaneous_lookups_share_one_result_and_one_failure(monkeypatch):
+    calls = []
+
+    def slow(hostname, *_args, **_kwargs):
+        calls.append(hostname)
+        time.sleep(0.2)
+        raise OSError("down")
+
+    monkeypatch.setattr(dns, "_resolve_name", slow)
+    errors = []
+
+    def ask():
+        try:
+            dns._resolve_shared("a.example", True, queue.Queue(), None)
+        except OSError as exc:
+            errors.append(str(exc))
+
+    threads = [threading.Thread(target=ask) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert calls == ["a.example"] and errors == ["down"] * 8
+    assert not dns._inflight
+
+
+def test_local_names_use_the_system_resolver(tmp_path, monkeypatch):
+    hosts = tmp_path / "hosts"
+    hosts.write_text("::1 dev.example.com\n10.0.0.5 dev.example.com # note\n")
+    monkeypatch.setattr(dns, "_HOSTS_FILE", str(hosts))
+    monkeypatch.setattr(dns, "_system_lookup", lambda host: "system")
+    monkeypatch.setattr(dns, "_resolve_name", lambda *a, **k: "192.0.2.9")
+    monkeypatch.setattr(dns, "_skip_unroutable", lambda ip: False)
+    resolve = lambda host: dns.resolve_doh(host, True, queue.Queue())  # noqa: E731
+    assert resolve("dev.example.com") == "10.0.0.5"
+    assert resolve("router") == resolve("nas.local") == resolve("tv.lan") == "system"
+    assert resolve("example.com") == "192.0.2.9"
+
+
+def test_doh_url_validation():
+    assert dns.validate_custom_doh_url("  ") is None
+    assert dns.validate_custom_doh_url(" https://dns.example/x ") == "https://dns.example/x"
+    for bad in ("http://dns.example/", "dns.example", "https://dns.example/a b",
+                "https://u:p@dns.example/", "https://dns.example:99999/"):
+        with pytest.raises(ValueError):
+            dns.validate_custom_doh_url(bad)
+
+
+# ── Session and system proxy ─────────────────────────────────────────────────
+
+def test_stop_ends_open_connections_promptly(monkeypatch):
+    monkeypatch.setattr(server_module, "proxy_enable", lambda addr: None)
+    monkeypatch.setattr(server_module, "proxy_restore", lambda: "restored")
+    quiet = _serve(lambda sock: sock.recv(1))
+    server = server_module.ProxyServer()
+    server.start(0, 2, False)
+    client = socket.create_connection(("127.0.0.1", server.port))
+    client.settimeout(3)
+    _connect(client, quiet)
+    assert server.connections == (1, 1)
+
+    begun = time.monotonic()
+    server.stop()
+    assert client.recv(1) == b""
+    assert time.monotonic() - begun < 0.8
+    deadline = time.monotonic() + 3
+    while server.connections[0] and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert server.connections == (0, 1)
+
+
+def test_stop_without_a_session_logs_nothing(monkeypatch):
+    monkeypatch.setattr(server_module, "proxy_restore", lambda: "already")
+    server = server_module.ProxyServer()
+    server.stop()
+    assert server.log_q.empty()
+
+
+def _fake_gsettings(tmp_path, monkeypatch, **changes):
+    values = {f"{schema}|{key}": "''" for schema, key in linuxproxy._TOUCH}
+    values.update(changes)
+    order = []
+    monkeypatch.setattr(linuxproxy, "_ensure_gnome", lambda: None)
+    monkeypatch.setattr(linuxproxy, "_STATE_DIR", tmp_path)
+    monkeypatch.setattr(linuxproxy, "_BASELINE", tmp_path / "proxy-restore.json")
+    monkeypatch.setattr(linuxproxy, "_LOCK", tmp_path / "proxy-restore.lock")
+    monkeypatch.setattr(linuxproxy, "_get", lambda s, k: values[f"{s}|{k}"])
+
+    def put(schema, key, value):
+        order.append(key)
+        values[f"{schema}|{key}"] = value
+
+    monkeypatch.setattr(linuxproxy, "_set", put)
+    return values, order
+
+
+def test_proxy_mode_is_switched_on_last_and_off_first(tmp_path, monkeypatch):
+    values, order = _fake_gsettings(tmp_path, monkeypatch,
+                                    **{"org.gnome.system.proxy|mode": "'none'"})
+    linuxproxy.proxy_enable("127.0.0.1:8881")
+    assert order[-1] == "mode"
+    order.clear()
+    assert linuxproxy.proxy_restore() == "restored"
+    assert order[0] == "mode"
+    assert values["org.gnome.system.proxy|mode"] == "'none'"
+
+
+def test_a_leftover_of_our_own_is_never_restored(tmp_path, monkeypatch):
+    root = "org.gnome.system.proxy"
+    values, _order = _fake_gsettings(tmp_path, monkeypatch, **{
+        f"{root}|mode": "'manual'", f"{root}.http|host": "'127.0.0.1'",
+        f"{root}.http|port": "8881"})
+    linuxproxy.proxy_enable("127.0.0.1:8881")
+    linuxproxy.proxy_restore()
+    assert values[f"{root}|mode"] == "'none'"
+
+
+def test_login_recovery_leaves_a_running_app_alone(monkeypatch):
+    calls = []
+    monkeypatch.setattr(app, "recover_orphaned_proxy", lambda: calls.append(1))
+    monkeypatch.setattr(app, "acquire_app_lock", lambda: False)
+    assert app.main(["--recover"]) == 0 and not calls
+    monkeypatch.setattr(app, "acquire_app_lock", lambda: True)
+    assert app.main(["--recover"]) == 0 and calls == [1]
+
+
+def test_ipv6_hosts_get_friendly_log_lines():
+    assert friendly_format("INFO", "CONNECT  2001:db8::1:443") == ("CONN", "→  2001:db8::1")
+    assert friendly_format("INFO", "[frag 2B]  2001:db8::1:443") is None
+    assert friendly_format("ERROR", "Could not connect to 2001:db8::1:443 -> timed out") == (
+        "ERROR", "Could not reach 2001:db8::1")

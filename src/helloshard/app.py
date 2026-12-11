@@ -1,26 +1,39 @@
 """Desktop bootstrap with a per-user single-instance guard."""
 from __future__ import annotations
 
-from helloshard.linuxproxy import acquire_app_lock
+import sys
+
+from helloshard import PACKAGE_VERSION
+from helloshard.linuxproxy import acquire_app_lock, recover_orphaned_proxy
 
 
-def main():
-    if not acquire_app_lock():
-        try:
-            import tkinter as tk
-            from tkinter import messagebox
-            root = tk.Tk()
-            root.withdraw()
-            messagebox.showinfo(
-                "HelloShard is already running",
-                "HelloShard is already managing this GNOME session.\n\n"
-                "Use the open HelloShard window to control it.",
-                parent=root,
-            )
-            root.destroy()
-        except Exception:
-            pass
-        return
+def _recover():
+    """Put back proxy settings left by a session that never got to clean up.
 
-    from helloshard.ui import App
-    App().mainloop()
+    Runs at login without a window. A running HelloShard holds the lock and
+    owns those settings, so they are then left alone.
+    """
+    try:
+        if acquire_app_lock():
+            recover_orphaned_proxy()
+    except Exception as exc:
+        print(f"helloshard: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    if "--version" in args:
+        print(f"HelloShard {PACKAGE_VERSION}")
+        return 0
+    if "--recover" in args:
+        return _recover()
+    try:
+        from helloshard.ui import HelloShardApp
+    except (ImportError, ValueError) as exc:
+        print("HelloShard needs GTK 4 and libadwaita 1.6 or newer. On Ubuntu:\n"
+              "  sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1\n"
+              f"({exc})", file=sys.stderr)
+        return 1
+    return HelloShardApp().run([sys.argv[0]])

@@ -7,18 +7,24 @@ connecting HelloShard to itself.
 """
 from __future__ import annotations
 
+import ipaddress
+import select
 import socket
 import threading
 import time
 
-from helloshard.config import BUFFER, CONNECT_TIMEOUT, REQUEST_HEADER_TIMEOUT, _HOP_BY_HOP
+from helloshard.config import (
+    BUFFER, CLIENT_HELLO_TIMEOUT, CONNECT_TIMEOUT, HALF_CLOSE_TIMEOUT,
+    REQUEST_HEADER_TIMEOUT, _HOP_BY_HOP,
+)
 from helloshard.dns import resolve_doh
 
-# Target names that reach HelloShard's own listening socket on 127.0.0.1.
-_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
+_POLL_SECONDS = 15.0
 
 _NOT_FOUND = (b"HTTP/1.1 404 Not Found\r\n"
               b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+_BAD_GATEWAY = (b"HTTP/1.1 502 Bad Gateway\r\n"
+                b"Content-Length: 0\r\nConnection: close\r\n\r\n")
 _LOOP_DETECTED = (b"HTTP/1.1 508 Loop Detected\r\n"
                   b"Content-Length: 0\r\nConnection: close\r\n\r\n")
 
@@ -34,6 +40,10 @@ def _enable_keepalive(sock):
     """
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        # Linux otherwise waits two hours before sending the first probe.
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 60)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 15)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 4)
     except OSError:
         return
 
@@ -75,54 +85,125 @@ def is_client_hello(d):
     return len(d) > 5 and d[0] == 0x16 and d[1] == 0x03 and d[5] == 0x01
 
 
-def relay(a, b):
-    def pump(s, d):
+def _readable(sock, timeout):
+    """Wait for data without touching the socket's timeout, which the other
+    relay thread's sends share. (select() would fail above descriptor 1023.)"""
+    poller = select.poll()
+    poller.register(sock, select.POLLIN)
+    return bool(poller.poll(max(0, timeout) * 1000))
+
+
+def _shutdown(sock, how=socket.SHUT_RDWR):
+    try: sock.shutdown(how)
+    except OSError: pass
+
+
+def relay(client, remote, first=None, limit=None):
+    """Copy bytes both ways until both sides finish, or either side breaks.
+
+    The remote is read from the start, because some protocols (SSH, SMTP)
+    speak server-first. `first`, if given, sends the client's opening bytes.
+    `limit`, if given, is how many more client bytes belong to this request;
+    anything past it ends the connection rather than reach the wrong server.
+    """
+    half_closed = threading.Event()
+
+    def abort():
+        half_closed.set()
+        _shutdown(client)
+        _shutdown(remote)
+
+    def pump(src, dst, start=None, limit=None):
+        last = time.monotonic()
         try:
+            if start is not None:
+                start()
             while True:
-                c = s.recv(BUFFER)
-                if not c: break
-                d.sendall(c)
-        except OSError:
-            pass
-        finally:
-            try: d.shutdown(socket.SHUT_WR)
-            except OSError: pass
+                if not _readable(src, _POLL_SECONDS):
+                    if (half_closed.is_set()
+                            and time.monotonic() - last >= HALF_CLOSE_TIMEOUT):
+                        abort()
+                        return
+                    continue
+                chunk = src.recv(BUFFER)
+                if not chunk:
+                    half_closed.set()
+                    _shutdown(dst, socket.SHUT_WR)
+                    return
+                if limit is not None:
+                    if len(chunk) > limit:
+                        if limit:
+                            dst.sendall(chunk[:limit])
+                        abort()
+                        return
+                    limit -= len(chunk)
+                dst.sendall(chunk)
+                last = time.monotonic()
+        except (OSError, ValueError):
+            # A broken side must release the other one too, or its thread and
+            # connection slot would stay blocked.
+            abort()
 
-    t1 = threading.Thread(target=pump, args=(a, b), daemon=True)
-    t2 = threading.Thread(target=pump, args=(b, a), daemon=True)
-    t1.start(); t2.start(); t1.join(); t2.join()
+    back = threading.Thread(target=pump, args=(remote, client), daemon=True)
+    back.start()
+    pump(client, remote, first, limit)
+    back.join()
 
 
-def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None):
+def _read_client_hello(client, data):
+    """Read until `data` holds the whole first TLS record, so a ClientHello
+    split over several reads is still fragmented in full. Other traffic is
+    returned as soon as it arrives."""
+    if not data:
+        data = client.recv(BUFFER)
+    deadline = time.monotonic() + CLIENT_HELLO_TIMEOUT
+    while data[:1] == b"\x16" and len(data) < _first_record_size(data):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not _readable(client, remaining):
+            break
+        chunk = client.recv(BUFFER)
+        if not chunk:
+            break
+        data += chunk
+    return data
+
+
+def _first_record_size(data):
+    return 5 + int.from_bytes(data[3:5], "big") if len(data) >= 5 else 6
+
+
+def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None,
+                   early=b"", track=None):
     remote = None
     try:
         try:
             remote = connect_remote(host, port, use_doh, log_q, doh_url=doh_url)
         except Exception as e:
             log_q.put(("ERROR", f"Could not connect to {host}:{port} -> {e}"))
-            try: client.sendall(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
+            try: client.sendall(_BAD_GATEWAY)
             except OSError: pass
             return
+        if track is not None:
+            track(remote)
         try:
             client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
         except OSError:
             return
-        try:
-            first = client.recv(BUFFER)
-        except OSError:
-            return
-        if not first:
-            return
-        try:
-            if is_client_hello(first):
+
+        def send_first():
+            first = _read_client_hello(client, early)
+            if not first:
+                _shutdown(remote, socket.SHUT_WR)
+            elif is_client_hello(first):
                 log_q.put(("INFO", f"[frag {frag}B]  {host}:{port}"))
-                send_fragmented(remote, first, frag)
+                size = _first_record_size(first)
+                send_fragmented(remote, first[:size], frag)
+                if first[size:]:
+                    remote.sendall(first[size:])
             else:
                 remote.sendall(first)
-        except OSError as e:
-            log_q.put(("DEBUG", f"initial send failed for {host}:{port}: {e}"))
-            return
-        relay(client, remote)
+
+        relay(client, remote, send_first)
     finally:
         if remote is not None:
             try: remote.close()
@@ -212,7 +293,38 @@ def _http_target(url):
     return parsed[0], parsed[1], path
 
 
-def handle_http(client, method, url, headers, use_doh, log_q, doh_url=None):
+def _close_after_response(headers):
+    """Ask the server to close after one response.
+
+    A client may reuse its proxy connection for a different site. This proxy
+    relays one request per connection, so a reused connection would deliver
+    the second request to the first site. Upgrades (WebSocket) keep theirs.
+    """
+    block, _, body = headers.partition(b"\r\n\r\n")
+    lines = [line for line in block.split(b"\r\n") if line]
+    if not any(line.lower().startswith(b"upgrade:") for line in lines):
+        lines.append(b"Connection: close")
+    return b"\r\n".join(lines) + b"\r\n\r\n" + body
+
+
+def _body_length(headers):
+    """Request body size in bytes, or None when it cannot be known up front
+    (chunked bodies, protocol upgrades, conflicting or malformed lengths)."""
+    length = 0
+    for line in headers.partition(b"\r\n\r\n")[0].split(b"\r\n"):
+        name, _, value = line.partition(b":")
+        name = name.strip().lower()
+        if name in (b"transfer-encoding", b"upgrade"):
+            return None
+        if name == b"content-length":
+            if not value.strip().isdigit():
+                return None
+            length = int(value)
+    return length
+
+
+def handle_http(client, method, url, headers, use_doh, log_q, doh_url=None,
+                version="HTTP/1.1", track=None):
     target = _http_target(url)
     if target is None:
         log_q.put(("ERROR", f"Bad port in URL: {url[:80]}"))
@@ -220,6 +332,13 @@ def handle_http(client, method, url, headers, use_doh, log_q, doh_url=None):
         except OSError: pass
         return
     host, port, path = target
+
+    headers = _close_after_response(_strip_hop_by_hop(headers))
+    limit = _body_length(headers)
+    if limit is not None:
+        block, sep, body = headers.partition(b"\r\n\r\n")
+        headers = block + sep + body[:limit]
+        limit -= len(body[:limit])
 
     remote = None
     try:
@@ -231,15 +350,17 @@ def handle_http(client, method, url, headers, use_doh, log_q, doh_url=None):
             # An IPv6-only target on an IPv4-only host fails cleanly here,
             # rather than collapsing the machine's connectivity state.
             log_q.put(("ERROR", f"Could not connect to {host}:{port} -> {e}"))
-            try: client.sendall(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
+            try: client.sendall(_BAD_GATEWAY)
             except OSError: pass
             return
+        if track is not None:
+            track(remote)
         try:
-            remote.sendall(f"{method} {path} HTTP/1.1\r\n".encode() + _strip_hop_by_hop(headers))
+            remote.sendall(f"{method} {path} {version}\r\n".encode() + headers)
         except OSError as e:
             log_q.put(("DEBUG", f"initial send failed for {host}:{port}: {e}"))
             return
-        relay(client, remote)
+        relay(client, remote, limit=limit)
     finally:
         if remote is not None:
             try: remote.close()
@@ -250,8 +371,16 @@ def _is_own_port(host, port, listen_port):
     """True if host:port is HelloShard's own listening socket. Proxying such a
     request would only connect HelloShard to itself, eating a connection slot
     per hop. Other loopback ports are proxied as usual."""
-    return (listen_port is not None and port == listen_port
-            and host.lower() in _LOOPBACK_HOSTS)
+    if listen_port is None or port != listen_port:
+        return False
+    name = host.strip("[]").rstrip(".").lower()
+    if name == "localhost" or name.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_unspecified
 
 
 def _refuse_loop(client, log_q):
@@ -260,7 +389,8 @@ def _refuse_loop(client, log_q):
     except OSError: pass
 
 
-def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None):
+def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None,
+                  track=None):
     """Serve one client connection and refuse loops back to our own port."""
     try:
         raw = b""
@@ -295,6 +425,7 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None):
             client.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             return
         method, url = parts[0], parts[1]
+        version = "HTTP/1.0" if parts[2:] == ["HTTP/1.0"] else "HTTP/1.1"
         rh = b"\r\n".join(lines[1:]) + b"\r\n\r\n"
         if url.startswith("/"):
             # Origin-form: a request to HelloShard, never one to proxy. (Passed
@@ -312,18 +443,18 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None):
                 return
             log_q.put(("INFO", f"CONNECT  {host}:{port}"))
             handle_connect(client, host, port, use_doh, frag, log_q,
-                           doh_url=doh_url)
+                           doh_url=doh_url, early=body, track=track)
         else:
             target = _http_target(url)
             if target is None:
                 client.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                 return
-            if target is not None and _is_own_port(target[0], target[1], listen_port):
+            if _is_own_port(target[0], target[1], listen_port):
                 _refuse_loop(client, log_q)
                 return
             log_q.put(("INFO", f"{method}  {url[:80]}"))
             handle_http(client, method, url, rh + body, use_doh, log_q,
-                        doh_url=doh_url)
+                        doh_url=doh_url, version=version, track=track)
     except Exception as e:
         log_q.put(("DEBUG", f"handle_client: {e}"))
     finally:

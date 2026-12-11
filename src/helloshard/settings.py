@@ -1,7 +1,8 @@
 """Default values and validation for the Linux desktop settings."""
 from __future__ import annotations
 
-PORT_MIN, PORT_MAX = 1, 65535
+# Ports below 1024 need root, which HelloShard never has.
+PORT_MIN, PORT_MAX = 1024, 65535
 FRAGMENT_MIN, FRAGMENT_MAX = 1, 512
 
 _FIELDS = {

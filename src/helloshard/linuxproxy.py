@@ -20,7 +20,6 @@ import sys
 import tempfile
 
 
-
 class UnrecordableProxyValue(ValueError):
     """Raised when the existing GNOME proxy state cannot be safely recorded."""
 
@@ -77,7 +76,7 @@ def shutil_which(name):
 
 def _get(schema, key):
     result = subprocess.run(
-        ["gsettings", "get", schema, key], check=True,
+        ["gsettings", "get", schema, key], check=True, timeout=10,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
     return result.stdout.strip()
@@ -85,7 +84,7 @@ def _get(schema, key):
 
 def _set(schema, key, value):
     subprocess.run(
-        ["gsettings", "set", schema, key, value], check=True,
+        ["gsettings", "set", schema, key, value], check=True, timeout=10,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
 
@@ -215,8 +214,14 @@ def proxy_enable(addr):
         }
         try:
             original = {f"{schema}|{key}": _get(schema, key) for schema, key in _TOUCH}
-        except (OSError, subprocess.CalledProcessError) as exc:
+        except (OSError, subprocess.SubprocessError) as exc:
             raise UnrecordableProxyValue(f"Could not read all current GNOME proxy settings: {exc}") from exc
+        if (original[f"{_ROOT}|mode"] == "'manual'"
+                and original[f"{_ROOT}.http|host"] == applied[f"{_ROOT}.http|host"]
+                and original[f"{_ROOT}.http|port"] == applied[f"{_ROOT}.http|port"]):
+            # Our own address with no recovery file can only be a leftover.
+            # Restoring it later would leave GNOME on a dead proxy.
+            original[f"{_ROOT}|mode"] = "'none'"
         old_mode = original[f"{_ROOT}|mode"]
         old_autoconfig = original[f"{_ROOT}|autoconfig-url"]
         _write_baseline({
@@ -225,9 +230,11 @@ def proxy_enable(addr):
             "applied": applied,
         })
         try:
-            for schema, key in _TOUCH:
+            # Mode comes first in _TOUCH and is set last here, so apps never see
+            # manual mode with somebody else's old host and port.
+            for schema, key in reversed(_TOUCH):
                 _set(schema, key, applied[f"{schema}|{key}"])
-        except (OSError, subprocess.CalledProcessError) as exc:
+        except (OSError, subprocess.SubprocessError) as exc:
             try:
                 _restore_locked()
             except Exception:

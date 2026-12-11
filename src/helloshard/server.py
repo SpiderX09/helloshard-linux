@@ -9,7 +9,7 @@ import time
 
 from helloshard.config import MAX_CONNECTIONS
 from helloshard.proxy import handle_client
-from helloshard.dns import validate_custom_doh_url
+from helloshard.dns import clear_caches, validate_custom_doh_url
 from helloshard.linuxproxy import (
     UnrecordableProxyValue, proxy_enable, proxy_restore, recover_orphaned_proxy,
 )
@@ -51,6 +51,51 @@ def _is_transient_accept_error(exc):
     return err in _TRANSIENT_ERRNO
 
 
+class _Connections:
+    """The open sockets of one session, so Stop can end them all. Also counts
+    connections for the status display."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._sockets = set()
+        self._closed = False
+        self.total = 0
+        self.active = 0
+
+    def opened(self):
+        with self._lock:
+            self.total += 1
+            self.active += 1
+
+    def finished(self):
+        with self._lock:
+            self.active -= 1
+
+    def add(self, sock):
+        with self._lock:
+            if not self._closed:
+                self._sockets.add(sock)
+                return
+        self._hang_up(sock)
+
+    def discard(self, *socks):
+        with self._lock:
+            self._sockets.difference_update(socks)
+
+    def close_all(self):
+        with self._lock:
+            self._closed = True
+            socks = list(self._sockets)
+        for sock in socks:
+            self._hang_up(sock)
+
+    @staticmethod
+    def _hang_up(sock):
+        # Only shut down: the handler thread owns the descriptor.
+        try: sock.shutdown(socket.SHUT_RDWR)
+        except OSError: pass
+
+
 class ProxyServer:
     def __init__(self):
         self._sock    = None
@@ -60,6 +105,8 @@ class ProxyServer:
         self.log_q    = queue.Queue()
         self.port     = None
         self.addr     = None
+        self.started_at = None       # time.monotonic() of the last Start
+        self._conns   = _Connections()
         # Serializes every change to the system proxy made on behalf of this
         # server across the UI and accept threads.
         # Lock order: _lock before _sys_lock, never the other way round.
@@ -79,8 +126,10 @@ class ProxyServer:
         """
         try:
             result = recover_orphaned_proxy()
-        except Exception:
+        except Exception as exc:
             result = None
+            self.log_q.put(("WARNING",
+                f"Could not check for leftover proxy settings: {exc}"))
         if result == "restored":
             self.log_q.put(("INFO",
                 f"Recovered a proxy left by a previous unclean exit — {_PROXY_LABEL} restored."))
@@ -95,7 +144,7 @@ class ProxyServer:
 
     def start(self, port, frag, use_doh, doh_url=None):
         """Bind 127.0.0.1:port (0 picks a free port), start serving, then
-        then point the current user's GNOME proxy settings at it."""
+        point the current user's GNOME proxy settings at it."""
         doh_url = validate_custom_doh_url(doh_url)
         if doh_url and not use_doh:
             raise ValueError("Enable Secure DNS to use a custom DoH endpoint.")
@@ -116,6 +165,8 @@ class ProxyServer:
                 try: sock.close()
                 except OSError: pass
                 raise
+            clear_caches()
+            self._conns = _Connections()
             self.port = port
             self.addr = f"127.0.0.1:{port}"
             self._sock = sock
@@ -138,6 +189,7 @@ class ProxyServer:
             self.log_q.put(("INFO",
                 f"Proxy started on 127.0.0.1:{port}  |  fragment={frag}B  "
                 f"|  DoH={'on' if use_doh else 'off'}"))
+            self.started_at = time.monotonic()
             if old_a:
                 self.log_q.put(("WARNING",
                     "An automatic proxy configuration was active; it has been "
@@ -167,6 +219,7 @@ class ProxyServer:
             thread.join(timeout=3)
         self._sock = None
         self._thread = None
+        self._conns.close_all()
         with self._sys_lock:
             try:
                 proxy_restore()
@@ -188,13 +241,18 @@ class ProxyServer:
             if thread is not None:
                 self._stop.set()
                 if self._sock:
+                    # close() alone leaves accept() waiting for up to a second.
+                    try: self._sock.shutdown(socket.SHUT_RDWR)
+                    except OSError: pass
                     try: self._sock.close()
                     except OSError: pass
                 self._thread = None
                 self._sock = None
+            conns = self._conns
 
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=3)
+        conns.close_all()
         # Undo our own change from the durable baseline and clear it. If the
         # user changed the proxy while we ran, restore backs off and leaves it;
         # a clean stop leaves no residue for the next launch either way.
@@ -202,12 +260,13 @@ class ProxyServer:
             result = proxy_restore()
         if result == "kept":
             self.log_q.put(("INFO", _MSG_KEPT))
-        elif thread is not None or result in ("restored", "already"):
+        elif thread is not None or result == "restored":
             self.log_q.put(("INFO", _MSG_STOPPED))
 
     # ── Accept loop ──────────────────────────────────────────────────────────
     def _run(self, frag, use_doh, doh_url=None):
         sock = self._sock
+        conns = self._conns
         # Cap concurrent handler threads so a connection burst can't exhaust
         # the OS thread limit and crash the accept loop. A slot is taken
         # BEFORE accept(): over the cap the loop simply stops accepting and
@@ -217,10 +276,21 @@ class ProxyServer:
         conn_slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
 
         def _handle(client):
+            mine = []
+
+            def track(sock):
+                mine.append(sock)
+                conns.add(sock)
+
+            conns.opened()
             try:
+                track(client)
                 handle_client(client, use_doh, frag, self.log_q,
-                              listen_port=self.port, doh_url=doh_url)
+                              listen_port=self.port, doh_url=doh_url,
+                              track=track)
             finally:
+                conns.discard(*mine)
+                conns.finished()
                 conn_slots.release()
 
         # When the current run of back-to-back transient errors began; None
@@ -299,6 +369,7 @@ class ProxyServer:
                 except Exception: pass
                 self._sock = None
                 self._thread = None   # the session is over
+                self._conns.close_all()
                 with self._sys_lock:
                     try:
                         result = proxy_restore()
@@ -320,6 +391,11 @@ class ProxyServer:
             self._unexpected_stop.clear()
             return True
         return False
+
+    @property
+    def connections(self):
+        """(open now, total) connections of the current or last session."""
+        return self._conns.active, self._conns.total
 
     @property
     def has_session(self):

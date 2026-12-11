@@ -6,6 +6,37 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 1.2.1+linux15 — 2026-12-11
+
+### New interface
+
+- Rebuild the app as a native GNOME (GTK 4 and libadwaita) window with Home,
+  Activity, and Settings pages. It follows the light or dark theme and adapts
+  to narrow windows. GTK replaces Tk as a dependency.
+- Replace the app icon with a cracked speech bubble: a "hello" in shards.
+- Show uptime and connection counts, and make the activity log searchable.
+- Allow settings to be edited while the proxy runs, with a prompt to restart.
+- Ask before closing while the proxy is on, and allow running in the background.
+- Say so when another app changes the system proxy, or when restoring it fails.
+
+### Fixed
+
+- Restore proxy settings on logout and shutdown. They used to keep pointing at
+  a stopped proxy, which left the next login offline. A login task now also
+  recovers them after a crash or power loss.
+- Stop plain-HTTP requests for one site reaching another when a client reuses
+  its proxy connection.
+- Stop server-first protocols such as SSH from hanging, and keep data a client
+  sends together with its CONNECT request.
+- Fragment a ClientHello in full when it arrives in several pieces.
+- Try other secure DNS servers when the first is blocked. It used to spend the
+  whole time limit on every lookup.
+- Resolve local names and `/etc/hosts` entries while secure DNS is on.
+- Close open connections on Stop, release connections whose other side has
+  gone, and detect dead peers in minutes rather than hours.
+- Refuse proxy loops through any loopback address, such as `127.0.0.2`.
+- Stop instantly, and clear cached DNS answers on each start.
+
 ## 1.2.1+linux14 — 2026-12-10
 
 - Add a clean scalable SVG master for the selected HelloShard mark.

@@ -1,0 +1,20 @@
+/* HelloShard brand: indigo loop #6969bd, coral shard #fa675a. Everything else
+   uses libadwaita's own colours, so light, dark and high contrast all work. */
+.power {
+  min-width: 136px;
+  min-height: 136px;
+  padding: 0;
+  border-radius: 9999px;
+  color: alpha(currentColor, 0.75);
+  box-shadow: 0 0 0 12px alpha(currentColor, 0.04);
+  transition: background 250ms ease, box-shadow 250ms ease, color 250ms ease;
+}
+.power image { -gtk-icon-size: 52px; }
+.power.on {
+  color: white;
+  background-image: linear-gradient(150deg, #7772ca, #595faa);
+  box-shadow: 0 0 0 12px alpha(#6969bd, 0.20), 0 0 0 26px alpha(#6969bd, 0.09);
+}
+.power.on:hover { background-image: linear-gradient(150deg, #8681d6, #666cb8); }
+.stat { padding: 14px 8px; }
+.log-row { padding: 8px 14px; }

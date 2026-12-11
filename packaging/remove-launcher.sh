@@ -8,7 +8,7 @@ OLD_ICON_FILE="$DATA_HOME/icons/hicolor/256x256/apps/sniper.png"
 SVG_ICON_FILE="$DATA_HOME/icons/hicolor/scalable/apps/helloshard.svg"
 DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
 
-python3 - "$APP_DIR/helloshard.desktop" "$APP_DIR/sniper.desktop" \
+python3 - "$APP_DIR/io.github.SpiderX09.HelloShard.desktop" "$APP_DIR/helloshard.desktop" "$APP_DIR/sniper.desktop" \
     "$APP_DIR/sniper-linux.desktop" "$ICON_FILE" "$OLD_ICON_FILE" "$SVG_ICON_FILE" \
     "${DESKTOP_DIR:+$DESKTOP_DIR/HelloShard.desktop}" \
     "${DESKTOP_DIR:+$DESKTOP_DIR/SNIper.desktop}" <<'PY'

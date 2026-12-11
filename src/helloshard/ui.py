@@ -1,652 +1,805 @@
-"""Tk desktop interface for the HelloShard GNOME proxy."""
+"""GTK 4 / libadwaita interface for the HelloShard GNOME proxy."""
 from __future__ import annotations
 
-import tkinter as tk
-from tkinter import ttk, scrolledtext
+import atexit
+import errno
+import queue
+import signal
 import threading
 import time
-import queue
-import atexit
 
-from helloshard.resources import HEADER_ICON_PNG_PATH, ICON_PNG_PATH
-from helloshard.server import ProxyServer
-from helloshard.linuxproxy import UnrecordableProxyValue
-from helloshard.logformat import friendly_format
-from helloshard.settings import (
-    PORT_MIN, PORT_MAX, FRAGMENT_MIN, FRAGMENT_MAX,
-    default_settings,
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
+
+from helloshard import APP_ID, PACKAGE_VERSION  # noqa: E402
+from helloshard.dns import validate_custom_doh_url  # noqa: E402
+from helloshard.linuxprefs import load_custom_doh_url, save_custom_doh_url  # noqa: E402
+from helloshard.linuxproxy import acquire_app_lock  # noqa: E402
+from helloshard.linuxsettings import load_linux_settings, save_linux_settings  # noqa: E402
+from helloshard.logformat import friendly_format  # noqa: E402
+from helloshard.resources import ICON_DIR, STYLE_PATH  # noqa: E402
+from helloshard.server import ProxyServer  # noqa: E402
+from helloshard.settings import (  # noqa: E402
+    FRAGMENT_MAX, FRAGMENT_MIN, PORT_MAX, PORT_MIN, default_settings,
 )
-from helloshard.linuxprefs import load_custom_doh_url, save_custom_doh_url
-from helloshard.linuxsettings import load_linux_settings, save_linux_settings
 
+# One tick handles at most this many queued events, and the list keeps only
+# the newest entries, so a long or busy session stays responsive.
+LOG_DRAIN_PER_TICK = 500
+LOG_MAX_ENTRIES = 2000
+TICK_MS = 200
 
-# Refined dark palette — slightly cooler base, more contrast between layers.
-C = {
-    "bg":         "#0e1116",
-    "surface":    "#161b22",
-    "surface2":   "#1c232c",
-    "border":     "#262d36",
-    "border_hi":  "#3a4350",
-    "accent":     "#5b8dee",
-    "accent_hov": "#7aa3f5",
-    "ok":         "#3ecf8e",
-    "ok_hov":     "#52d99c",
-    "danger":     "#e05c5c",
-    "danger_hov": "#eb7575",
-    "warn":       "#e0a84a",
-    "text":       "#e6e8ee",
-    "text_dim":   "#a8aebb",
-    "muted":      "#6c7383",
-    "entry_bg":   "#0b0e13",
+OFF, STARTING, ON, STOPPING = "off", "starting", "on", "stopping"
+
+_LEVEL_ICONS = {
+    "OK": ("object-select-symbolic", "success"),
+    "CONN": ("network-transmit-receive-symbolic", "accent"),
+    "WARNING": ("dialog-warning-symbolic", "warning"),
+    "ERROR": ("dialog-error-symbolic", "error"),
 }
-
-FONT_UI    = ("Ubuntu", 10)
-FONT_UI_B  = ("Ubuntu", 10, "bold")
-FONT_TITLE = ("Ubuntu", 14, "bold")
-FONT_SUB   = ("Ubuntu", 9)
-FONT_TINY  = ("Ubuntu", 8)
-FONT_MONO  = ("monospace", 9)
-FONT_LOG   = ("monospace", 9)
-
-# Activity log limits. HelloShard must stay responsive during long sessions. One poll handles at most this many queued messages (the rest
-# wait for the next tick), and the panel keeps only the newest lines.
-_LOG_DRAIN_PER_TICK = 500
-_LOG_MAX_LINES      = 2000
+_DEFAULT_ICON = ("dialog-information-symbolic", "dim-label")
 
 
-TOOLTIPS = {
-    "port": (
-        "Port the proxy listens on.\n\n"
-        "Default: 8881. Change only if another application is already using this port.\n"
-        "If you get a 'port already in use' error, try 8882 or any free port above 1024."
-    ),
-    "fragment": (
-        "Size of each TCP fragment sent during TLS handshake (bytes).\n\n"
-        "Default: 2. Smaller = harder for DPI to reassemble the SNI.\n"
-        "If connections are refused or reset, try 1.\n"
-        "If performance is slow on non-blocked sites, try 4 or 8."
-    ),
-    "secure_dns": (
-        "Send DNS lookups through DNS-over-HTTPS.\n\n"
-        "When enabled with no custom URL, HelloShard tries its built-in secure DNS\n"
-        "resolvers, then public DNS if those endpoints cannot be reached.\n"
-        "Turn it off to use the DNS resolver configured by your system."
-    ),
-    "doh_url": (
-        "Optional custom DNS-over-HTTPS endpoint. Leave blank to use HelloShard's "
-        "automatic resolver list.\n\n"
-        "Example: https://dns.nextdns.io/your-profile-id. When set, HelloShard uses "
-        "only this endpoint; it will not fall back to Cloudflare, public UDP/TCP "
-        "DNS, or the system resolver. The endpoint hostname is resolved through "
-        "the system resolver to establish the HTTPS connection. The URL is "
-        "saved in your user configuration."
-    ),
-    "verbose": (
-        "Show all internal events including DEBUG messages and per-fragment notices.\n\n"
-        "Default: off. The log stays concise and user-friendly.\n"
-        "Enable when troubleshooting a specific issue — output becomes very detailed."
-    ),
-}
+def format_uptime(seconds):
+    minutes, secs = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02}:{secs:02}" if hours else f"{minutes}:{secs:02}"
 
 
-class Tooltip:
-    def __init__(self, widget, text):
-        self.widget = widget
-        self.text   = text
-        self.tw     = None
-        widget.bind("<Enter>", self._show)
-        widget.bind("<Leave>", self._hide)
-
-    def _show(self, _=None):
-        if self.tw is not None and self.tw.winfo_exists():
-            return
-        x = self.widget.winfo_rootx() + 22
-        y = self.widget.winfo_rooty() + 22
-        x = min(x, self.widget.winfo_screenwidth() - 360)
-        y = min(y, self.widget.winfo_screenheight() - 140)
-        self.tw = tk.Toplevel(self.widget)
-        self.tw.wm_overrideredirect(True)
-        self.tw.wm_geometry(f"+{x}+{y}")
-        self.tw.configure(bg=C["border_hi"])
-        inner = tk.Frame(self.tw, bg=C["surface2"], padx=12, pady=10)
-        inner.pack(padx=1, pady=1)
-        tk.Label(inner, text=self.text, justify="left", font=FONT_SUB,
-                 bg=C["surface2"], fg=C["text"], wraplength=340).pack()
-
-    def _hide(self, _=None):
-        if self.tw:
-            self.tw.destroy(); self.tw = None
+def describe_start_error(exc, port):
+    """A start failure in words that say what to do about it."""
+    code = getattr(exc, "errno", None)
+    if code == errno.EADDRINUSE:
+        return f"Port {port} is already in use. Choose another in Settings."
+    if code == errno.EACCES:
+        return f"Port {port} is not allowed. Choose one above 1024 in Settings."
+    return str(exc)
 
 
-class HoverButton(tk.Button):
-    """tk.Button with a flat look and a colour-shift hover effect."""
-    def __init__(self, master, *, bg, fg, hover_bg, **kw):
-        super().__init__(master,
-                         bg=bg, fg=fg,
-                         activebackground=hover_bg, activeforeground=fg,
-                         relief="flat", bd=0, cursor="hand2", **kw)
-        self._bg, self._hover = bg, hover_bg
-        self.bind("<Enter>", lambda _e: self.config(bg=self._hover))
-        self.bind("<Leave>", lambda _e: self.config(bg=self._bg))
-
-    def set_bg(self, bg, hover):
-        self._bg, self._hover = bg, hover
-        self.config(bg=bg, activebackground=hover)
+def _system_proxy_settings():
+    """(proxy, http) Gio.Settings, or None where the schemas are missing.
+    Gio.Settings aborts the whole process on an unknown schema."""
+    source = Gio.SettingsSchemaSource.get_default()
+    root = "org.gnome.system.proxy"
+    if source is None or source.lookup(root, True) is None:
+        return None
+    return Gio.Settings.new(root), Gio.Settings.new(f"{root}.http")
 
 
-def _apply_window_icon(win):
-    """Give the Tk window the bundled icon."""
-    if not ICON_PNG_PATH:
-        return
-    try:
-        icon = tk.PhotoImage(file=ICON_PNG_PATH)
-        win.iconphoto(True, icon)
-        win._helloshard_icon = icon
-    except Exception:
-        pass
+class LogEntry(GObject.Object):
+    def __init__(self, level, text, count=1):
+        super().__init__()
+        self.level = level
+        self.text = text
+        self.count = count
+        self.time = time.strftime("%H:%M:%S")
 
 
-class App(tk.Tk):
-    def __init__(self):
-        super().__init__(className="HelloShard")
-        try:
-            self.tk.call("tk", "appname", "helloshard")
-        except tk.TclError:
-            pass
-        self.title("HelloShard")
-        _apply_window_icon(self)   # title bar, Alt-Tab and taskbar icon
-        self.configure(bg=C["bg"])
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="HelloShard",
+                         default_width=560, default_height=720,
+                         width_request=360, height_request=420)
+        self.proxy = app.proxy
+        self.state = OFF
+        self.running_with = None      # settings the current session started with
+        self.restore_failed = False
+        self._loading = True          # ignore row changes until set up
+        self._saving = 0
+        self._busy_thread = None
+        self._after_stop = None
 
-        self._init_style()
+        self.settings = load_linux_settings() or default_settings()
+        self.doh_url = load_custom_doh_url()
 
-        self.proxy = ProxyServer()
-        # Self-heal before any new session: if a prior force-kill / power-loss
-        # / shutdown left the system proxy pointed at a dead HelloShard, restore
-        # the genuine baseline now. Merely opening the app is enough; clicking
-        # Start is not required. Any recovery line queued here surfaces once
-        # _poll_log() starts draining the queue below.
-        self.proxy.recover()
         self._build()
-        self._linux_autosave_after = None
-        for var in (self._port_var, self._frag_var, self._doh_var,
-                    self._verbose_var, self._doh_url_var):
-            var.trace_add("write", self._schedule_linux_settings_save)
+        self._load_settings_into_rows()
+        self._set_state(OFF)
 
-        # Clamp the window to the screen. On small displays (1366×768 and
-        # below), especially at >100% DPI scaling, the default 760×640 plus
-        # window chrome can spill off-screen. Never request more than the
-        # screen can show, and lower the minimum size to match so it cannot
-        # override the clamp.
-        # Measure each additional settings row as its tallest widget plus
-        # 4px padding above and below,
-        # because they scale with DPI; widgets know their requested size as
-        # soon as they exist, so this still runs before the window first shows.
-        added_rows = [w.master for w in self._rows[4:]]
-        extra = sum(max(c.winfo_reqheight() for c in row.winfo_children()) + 8
-                    for row in added_rows)
-        sw = self.winfo_screenwidth()
-        sh = self.winfo_screenheight()
-        win_w = min(760, sw - 60)
-        win_h = min(640 + extra, sh - 100)
-        self.minsize(min(640, win_w), min(540 + extra, win_h))
-        self.geometry(f"{win_w}x{win_h}")
-        self.resizable(True, True)
-
-        self._poll_log()
-        # Announce saved settings after any proxy-recovery message.
-        if self._stored_settings is not None:
-            self._append_friendly("INFO", "Loaded your saved settings.")
-
-        self.protocol("WM_DELETE_WINDOW", self._on_close)
-        atexit.register(self._ensure_stop)
-
-    # ── ttk styling ──────────────────────────────────────────────────────────
-    def _init_style(self):
-        style = ttk.Style(self)
-        try:
-            style.theme_use("clam")
-        except tk.TclError:
-            pass
-
-        style.configure(".",
-                        background=C["bg"], foreground=C["text"],
-                        fieldbackground=C["entry_bg"], font=FONT_UI)
-
-        # Entry — flat with a subtle bottom-line accent on focus.
-        style.configure("Modern.TEntry",
-                        fieldbackground=C["entry_bg"],
-                        foreground=C["text"],
-                        insertcolor=C["text"],
-                        bordercolor=C["border"],
-                        lightcolor=C["border"],
-                        darkcolor=C["border"],
-                        relief="flat", padding=6)
-        style.map("Modern.TEntry",
-                  bordercolor=[("focus", C["accent"])],
-                  lightcolor=[("focus", C["accent"])],
-                  darkcolor=[("focus", C["accent"])])
-
-        # Checkbutton — blends with bg, accent on indicator.
-        style.configure("Modern.TCheckbutton",
-                        background=C["bg"], foreground=C["text"],
-                        focuscolor=C["bg"], padding=2)
-        style.map("Modern.TCheckbutton",
-                  background=[("active", C["bg"])],
-                  foreground=[("active", C["accent_hov"])])
-
-        # Vertical scrollbar for the log.
-        style.configure("Modern.Vertical.TScrollbar",
-                        background=C["surface"],
-                        troughcolor=C["bg"],
-                        bordercolor=C["bg"],
-                        arrowcolor=C["text_dim"],
-                        gripcount=0, relief="flat")
-        style.map("Modern.Vertical.TScrollbar",
-                  background=[("active", C["surface2"])])
+        self._watch_system_proxy()
+        self._tick_id = GLib.timeout_add(TICK_MS, self._tick)
+        self.connect("close-request", self._on_close_request)
 
     # ── Layout ───────────────────────────────────────────────────────────────
     def _build(self):
-        # Root grid:
-        #   row 0  header
-        #   row 1  separator
-        #   row 2  settings
-        #   row 3  separator
-        #   row 4  action bar (start/stop, minimize, status)
-        #   row 5  log header
-        #   row 6  log  (expands)
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(6, weight=1)
+        self.stack = Adw.ViewStack()
+        for name, title, icon, page in (
+                ("home", "Home", "go-home-symbolic", self._build_home()),
+                ("activity", "Activity", "view-list-symbolic", self._build_activity()),
+                ("settings", "Settings", "preferences-system-symbolic", self._build_settings())):
+            self.stack.add_titled_with_icon(page, name, title, icon)
 
-        # ── Header ──────────────────────────────────────────────────────────
-        hdr = tk.Frame(self, bg=C["surface"])
-        hdr.grid(row=0, column=0, sticky="ew")
-        hdr.grid_columnconfigure(0, weight=1)
-        inner_h = tk.Frame(hdr, bg=C["surface"])
-        inner_h.grid(row=0, column=0, padx=22, pady=(14, 12), sticky="w")
-        if HEADER_ICON_PNG_PATH:
-            try:
-                self._header_icon = tk.PhotoImage(file=HEADER_ICON_PNG_PATH)
-                tk.Label(inner_h, image=self._header_icon, bg=C["surface"]
-                         ).grid(row=0, column=0, rowspan=2, padx=(0, 12), sticky="w")
-            except tk.TclError:
-                self._header_icon = None
-        title_block = tk.Frame(inner_h, bg=C["surface"])
-        title_block.grid(row=0, column=1, sticky="w")
-        tk.Label(title_block, text="HelloShard",
-                 font=FONT_TITLE, bg=C["surface"], fg=C["text"]
-                 ).grid(row=0, column=0, sticky="w")
-        tk.Label(title_block,
-                 text="A small GNOME proxy that fragments TLS handshakes",
-                 font=FONT_SUB, bg=C["surface"], fg=C["muted"]
-                 ).grid(row=1, column=0, sticky="w", pady=(2, 0))
+        switcher = Adw.ViewSwitcher(stack=self.stack,
+                                    policy=Adw.ViewSwitcherPolicy.WIDE)
+        narrow_title = Adw.WindowTitle(title="HelloShard")
+        header = Adw.HeaderBar(title_widget=switcher)
+        menu = Gio.Menu()
+        menu.append("Keep Running in Background", "win.hide")
+        menu.append("About HelloShard", "app.about")
+        menu.append("Quit", "app.quit")
+        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", primary=True,
+                                       menu_model=menu, tooltip_text="Main Menu"))
 
-        tk.Frame(self, bg=C["border"], height=1).grid(row=1, column=0, sticky="ew")
+        self.banner = Adw.Banner()
+        self.banner.connect("button-clicked", lambda *_: self._banner_action())
+        self._banner_action = lambda: None
 
-        # ── Settings card ───────────────────────────────────────────────────
-        panel = tk.Frame(self, bg=C["bg"])
-        panel.grid(row=2, column=0, sticky="ew", padx=22, pady=(18, 10))
-        panel.grid_columnconfigure(1, weight=1)
+        bottom = Adw.ViewSwitcherBar(stack=self.stack)
+        view = Adw.ToolbarView(content=self.stack)
+        view.add_top_bar(header)
+        view.add_top_bar(self.banner)
+        view.add_bottom_bar(bottom)
+        self.toasts = Adw.ToastOverlay(child=view)
+        self.set_content(self.toasts)
 
-        tk.Label(panel, text="SETTINGS", font=FONT_UI_B,
-                 bg=C["bg"], fg=C["muted"]
-                 ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
+        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 520sp"))
+        narrow.connect("apply", lambda *_: (header.set_title_widget(narrow_title),
+                                            bottom.set_reveal(True)))
+        narrow.connect("unapply", lambda *_: (header.set_title_widget(switcher),
+                                              bottom.set_reveal(False)))
+        self.add_breakpoint(narrow)
 
-        # Start from the user's saved settings when available, otherwise use
-        # defaults. A settings problem must never prevent the window opening.
-        try:
-            stored = load_linux_settings()
-        except Exception:
-            stored = None
-        initial = stored if stored is not None else default_settings()
+        for name, handler in (("toggle", self._on_toggle), ("find", self._on_find),
+                              ("hide", lambda: self.set_visible(False))):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", lambda _a, _p, h=handler: h())
+            self.add_action(action)
+        page = Gio.SimpleAction.new("page", GLib.VariantType.new("s"))
+        page.connect("activate",
+                     lambda _a, p: self.stack.set_visible_child_name(p.get_string()))
+        self.add_action(page)
 
-        self._port_var     = tk.IntVar(value=initial["port"])
-        self._frag_var     = tk.IntVar(value=initial["fragment"])
-        self._doh_var      = tk.BooleanVar(value=not initial["no_doh"])
-        self._verbose_var  = tk.BooleanVar(value=initial["verbose"])
-        self._doh_url_var  = tk.StringVar(value=load_custom_doh_url())
-        self._stored_settings = stored
+    def _build_home(self):
+        self.power_icon = Gtk.Image(icon_name="system-shutdown-symbolic")
+        self.power_spinner = Adw.Spinner(width_request=48, height_request=48,
+                                         halign=Gtk.Align.CENTER,
+                                         valign=Gtk.Align.CENTER)
+        self.power_stack = Gtk.Stack()
+        self.power_stack.add_named(self.power_icon, "icon")
+        self.power_stack.add_named(self.power_spinner, "busy")
+        self.power = Gtk.Button(child=self.power_stack, halign=Gtk.Align.CENTER,
+                                action_name="win.toggle", margin_top=32,
+                                margin_bottom=32, css_classes=["power"])
 
-        # Start disables every setting row while a session runs.
-        cfg = [
-            ("port",        "Port",               self._port_var,     "int"),
-            ("fragment",    "Fragment size",      self._frag_var,     "int"),
-            ("secure_dns",  "Use secure DNS (DoH)", self._doh_var,     "bool"),
-            ("verbose",     "Verbose logging",    self._verbose_var,  "bool"),
-        ]
-        cfg.append(("doh_url", "Custom DoH URL", self._doh_url_var, "str"))
-        self._rows = []
-        for i, (key, label, var, kind) in enumerate(cfg, start=1):
-            row = tk.Frame(panel, bg=C["bg"])
-            row.grid(row=i, column=0, columnspan=3, sticky="ew", pady=4)
-            row.grid_columnconfigure(2, weight=1)
+        self.status_title = Gtk.Label(css_classes=["title-1"])
+        self.status_text = Gtk.Label(css_classes=["dim-label"], wrap=True,
+                                     justify=Gtk.Justification.CENTER)
+        hero = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        hero.append(self.power)
+        hero.append(self.status_title)
+        hero.append(self.status_text)
 
-            info = tk.Label(row, text="?", font=FONT_TINY,
-                            bg=C["border"], fg=C["text_dim"],
-                            width=2, cursor="question_arrow",
-                            relief="flat", padx=4, pady=2)
-            info.grid(row=0, column=0, padx=(0, 10))
-            Tooltip(info, TOOLTIPS[key])
+        stats = Gtk.Box(spacing=12, homogeneous=True, margin_top=6)
+        self.stat_uptime = self._stat(stats, "Uptime")
+        self.stat_active = self._stat(stats, "Open now")
+        self.stat_total = self._stat(stats, "Connections")
+        self.stats = Gtk.Revealer(child=stats,
+                                  transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN)
 
-            tk.Label(row, text=label, font=FONT_UI,
-                     bg=C["bg"], fg=C["text"], anchor="w"
-                     ).grid(row=0, column=1, sticky="w")
+        details = Adw.PreferencesGroup()
+        self.row_address = Adw.ActionRow(title="Proxy address",
+                                         css_classes=["property"])
+        copy = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER,
+                          tooltip_text="Copy Address", css_classes=["flat"])
+        copy.connect("clicked", self._copy_address)
+        self.row_address.add_suffix(copy)
+        self.row_dns = self._link_row("DNS")
+        self.row_frag = self._link_row("Fragment size")
+        for row in (self.row_address, self.row_dns, self.row_frag):
+            details.add(row)
 
-            if kind in ("int", "str"):
-                ent = ttk.Entry(row, textvariable=var,
-                                width=10 if kind == "int" else 46,
-                                style="Modern.TEntry", font=FONT_UI)
-                ent.grid(row=0, column=2,
-                         sticky="w" if kind == "int" else "ew")
-                self._rows.append(ent)
-            else:
-                chk = ttk.Checkbutton(row, variable=var,
-                                      style="Modern.TCheckbutton")
-                chk.grid(row=0, column=2, sticky="w")
-                self._rows.append(chk)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
+                      margin_top=12, margin_bottom=24, margin_start=16, margin_end=16)
+        for child in (hero, self.stats, details):
+            box.append(child)
+        return Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                  child=Adw.Clamp(child=box, maximum_size=480))
 
-        tk.Frame(self, bg=C["border"], height=1
-                 ).grid(row=3, column=0, sticky="ew", padx=22)
+    @staticmethod
+    def _stat(parent, caption):
+        value = Gtk.Label(css_classes=["title-2", "numeric"])
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
+                       css_classes=["card", "stat"])
+        card.append(value)
+        card.append(Gtk.Label(label=caption, css_classes=["caption", "dim-label"]))
+        parent.append(card)
+        return value
 
-        # ── Action bar (Start/Stop, Minimize, status pill) ──────────────────
-        actions = tk.Frame(self, bg=C["bg"])
-        actions.grid(row=4, column=0, sticky="ew")
-        actions.grid_columnconfigure(0, weight=1)
+    @staticmethod
+    def _link_row(title):
+        row = Adw.ActionRow(title=title, css_classes=["property"], activatable=True,
+                            action_name="win.page",
+                            action_target=GLib.Variant.new_string("settings"))
+        row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+        return row
 
-        bar = tk.Frame(actions, bg=C["bg"], pady=16)
-        bar.grid(row=0, column=0)
+    def _build_activity(self):
+        self.log = Gio.ListStore(item_type=LogEntry)      # newest first
+        self.log_filter = Gtk.CustomFilter.new(self._log_matches)
+        self.log_view = Gtk.FilterListModel(model=self.log, filter=self.log_filter)
+        self.log_view.connect("items-changed", lambda *_: self._update_log_page())
 
-        self._btn = HoverButton(
-            bar, text="Start proxy",
-            bg=C["ok"], fg=C["bg"], hover_bg=C["ok_hov"],
-            font=FONT_UI_B, padx=30, pady=10,
-            command=self._toggle,
-        )
-        self._btn.grid(row=0, column=0, padx=(0, 10))
+        factory = Gtk.SignalListItemFactory()
+        factory.connect("setup", self._setup_log_row)
+        factory.connect("bind", self._bind_log_row)
+        listing = Gtk.ListView(model=Gtk.NoSelection(model=self.log_view),
+                               factory=factory, show_separators=True,
+                               css_classes=["card"])
+        listing.update_property([Gtk.AccessibleProperty.LABEL], ["Activity log"])
 
-        self._minimize_btn = HoverButton(
-            bar, text="Minimize",
-            bg=C["surface2"], fg=C["text_dim"], hover_bg=C["border"],
-            font=FONT_UI, padx=16, pady=10,
-            command=self.iconify,
-        )
-        self._minimize_btn.grid(row=0, column=1, padx=(0, 14))
+        self.search = Gtk.SearchEntry(placeholder_text="Search activity", hexpand=True)
+        self.search.connect("search-changed", lambda *_: self._refilter())
+        self.problems = Gtk.ToggleButton(icon_name="dialog-warning-symbolic",
+                                         tooltip_text="Show Only Problems")
+        self.problems.connect("toggled", lambda *_: self._refilter())
+        copy = Gtk.Button(icon_name="edit-copy-symbolic", tooltip_text="Copy Log")
+        copy.connect("clicked", self._copy_log)
+        clear = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text="Clear Log")
+        clear.connect("clicked", lambda *_: self.log.remove_all())
+        tools = Gtk.Box(spacing=6)
+        for widget in (self.search, self.problems, copy, clear):
+            tools.append(widget)
 
-        # Status pill: dot + label, side by side.
-        status_wrap = tk.Frame(bar, bg=C["bg"])
-        status_wrap.grid(row=0, column=2, padx=(6, 0))
-        self._status_dot = tk.Label(status_wrap, text="●",
-                                    font=("Ubuntu", 13),
-                                    bg=C["bg"], fg=C["danger"])
-        self._status_dot.grid(row=0, column=0, padx=(0, 6))
-        self._status_text = tk.Label(status_wrap, text="Stopped",
-                                     font=FONT_UI,
-                                     bg=C["bg"], fg=C["text_dim"])
-        self._status_text.grid(row=0, column=1)
+        self.log_empty = Adw.StatusPage(icon_name="view-list-symbolic", vexpand=True)
+        self.log_pages = Gtk.Stack(vexpand=True)
+        self.log_pages.add_named(self.log_empty, "empty")
+        self.log_pages.add_named(
+            Gtk.ScrolledWindow(child=listing, hscrollbar_policy=Gtk.PolicyType.NEVER),
+            "list")
+        self._update_log_page()
 
-        # ── Log header ──────────────────────────────────────────────────────
-        log_hdr = tk.Frame(self, bg=C["bg"])
-        log_hdr.grid(row=5, column=0, sticky="ew", padx=22, pady=(2, 6))
-        log_hdr.grid_columnconfigure(1, weight=1)
-        tk.Label(log_hdr, text="ACTIVITY", font=FONT_UI_B,
-                 bg=C["bg"], fg=C["muted"]
-                 ).grid(row=0, column=0, sticky="w")
-        HoverButton(log_hdr, text="Clear",
-                    bg=C["surface2"], fg=C["text_dim"], hover_bg=C["border"],
-                    font=FONT_SUB, padx=12, pady=4,
-                    command=self._clear_log
-                    ).grid(row=0, column=2, sticky="e")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12,
+                      margin_bottom=16, margin_start=16, margin_end=16)
+        box.append(tools)
+        box.append(self.log_pages)
+        return Adw.Clamp(child=box, maximum_size=760)
 
-        # ── Log area (expands) ──────────────────────────────────────────────
-        log_wrap = tk.Frame(self, bg=C["border"])
-        log_wrap.grid(row=6, column=0, sticky="nsew", padx=22, pady=(0, 18))
-        log_wrap.grid_rowconfigure(0, weight=1)
-        log_wrap.grid_columnconfigure(0, weight=1)
+    def _build_settings(self):
+        page = Adw.PreferencesPage()
 
-        self._log = scrolledtext.ScrolledText(
-            log_wrap,
-            font=FONT_LOG,
-            bg=C["surface"], fg=C["text"],
-            insertbackground=C["text"],
-            relief="flat", bd=0,
-            state="disabled", wrap="word",
-            padx=12, pady=10,
-        )
-        self._log.grid(row=0, column=0, sticky="nsew", padx=1, pady=1)
+        group = Adw.PreferencesGroup(title="Connection")
+        self.set_frag = Adw.SpinRow.new_with_range(FRAGMENT_MIN, FRAGMENT_MAX, 1)
+        self.set_frag.set_title("Fragment size")
+        self.set_frag.set_subtitle("Bytes per piece. 2 suits most networks: try 1 if "
+                                   "sites stay blocked, or 4 to 8 if pages load slowly.")
+        self.set_port = Adw.SpinRow.new_with_range(PORT_MIN, PORT_MAX, 1)
+        self.set_port.set_title("Port")
+        self.set_port.set_subtitle("Change only if another app already uses it")
+        group.add(self.set_frag)
+        group.add(self.set_port)
+        page.add(group)
 
-        # Tag colours — used by both modes.
-        self._log.tag_config("ts",      foreground=C["muted"])
-        self._log.tag_config("INFO",    foreground=C["text"])
-        self._log.tag_config("OK",      foreground=C["ok"])
-        self._log.tag_config("CONN",    foreground=C["accent"])
-        self._log.tag_config("WARNING", foreground=C["warn"])
-        self._log.tag_config("ERROR",   foreground=C["danger"])
-        self._log.tag_config("DEBUG",   foreground=C["muted"])
-        self._log.tag_config("level",   foreground=C["text_dim"])
+        group = Adw.PreferencesGroup(
+            title="DNS",
+            description="Secure DNS hides website lookups from your network and "
+                        "keeps it from altering the answers.")
+        self.set_doh = Adw.SwitchRow(title="Secure DNS",
+                                     subtitle="Look up sites over HTTPS")
+        self.set_url = Adw.EntryRow(title="Custom resolver URL (optional)",
+                                    input_purpose=Gtk.InputPurpose.URL)
+        self.url_note = Gtk.Label(xalign=0, wrap=True, margin_top=8, margin_start=12,
+                                  css_classes=["caption", "dim-label"])
+        group.add(self.set_doh)
+        group.add(self.set_url)
+        group.add(self.url_note)
+        page.add(group)
 
-    # ── Toggle proxy ─────────────────────────────────────────────────────────
-    def _toggle(self):
-        # A session counts even if its accept thread has died: Stop is what
-        # ends it and restores the proxy. Starting instead would fail to bind.
-        if self.proxy.has_session:
-            self._btn.config(state="disabled")
-            threading.Thread(target=self._do_stop, daemon=True).start()
-        else:
-            self._start()
+        group = Adw.PreferencesGroup(title="Troubleshooting")
+        self.set_verbose = Adw.SwitchRow(
+            title="Detailed activity",
+            subtitle="Show every internal event in the activity log")
+        group.add(self.set_verbose)
+        page.add(group)
 
-    def _start(self):
-        try:
-            port = int(self._port_var.get())
-            frag = int(self._frag_var.get())
-        except (tk.TclError, ValueError):
-            self._append_friendly("ERROR", "Port and fragment size must be integers.")
+        group = Adw.PreferencesGroup()
+        reset = Adw.ButtonRow(title="Reset to Defaults")
+        reset.connect("activated", lambda *_: self._reset_settings())
+        group.add(reset)
+        page.add(group)
+
+        for row, prop in ((self.set_frag, "value"), (self.set_port, "value"),
+                          (self.set_doh, "active"), (self.set_verbose, "active"),
+                          (self.set_url, "text")):
+            row.connect(f"notify::{prop}", lambda *_: self._settings_edited())
+        return page
+
+    # ── Settings ─────────────────────────────────────────────────────────────
+    def _load_settings_into_rows(self):
+        self._loading = True
+        self.set_port.set_value(self.settings["port"])
+        self.set_frag.set_value(self.settings["fragment"])
+        self.set_doh.set_active(not self.settings["no_doh"])
+        self.set_verbose.set_active(self.settings["verbose"])
+        self.set_url.set_text(self.doh_url)
+        self._loading = False
+        self._refresh_settings_ui()
+
+    def _settings_edited(self):
+        if self._loading:
             return
-        if not (PORT_MIN <= port <= PORT_MAX):
-            self._append_friendly(
-                "ERROR", f"Port must be between {PORT_MIN} and {PORT_MAX}.")
-            return
-        if not (FRAGMENT_MIN <= frag <= FRAGMENT_MAX):
-            self._append_friendly(
-                "ERROR",
-                f"Fragment size must be between {FRAGMENT_MIN} and {FRAGMENT_MAX}.")
-            return
-
-        doh_url = self._doh_url_var.get().strip()
-        if doh_url and not self._doh_var.get():
-            self._append_friendly(
-                "ERROR", "Turn on secure DNS to use the custom DoH endpoint.")
-            return
-
-        # Save now rather than only on exit, so the values survive even if
-        # HelloShard is force-killed while running.
-        self._save_settings()
-
-        try:
-            self.proxy.start(port, frag, self._doh_var.get(),
-                             doh_url=doh_url)
-        except ValueError as e:
-            self._append_friendly("ERROR", str(e))
-            return
-        except (OSError, UnrecordableProxyValue) as e:
-            self._append_friendly("ERROR", f"Could not start proxy: {e}")
-            return
-        except Exception as e:
-            self._append_friendly("ERROR", f"Unexpected error starting proxy: {e}")
-            return
-
-        for w in self._rows:
-            w.config(state="disabled")
-        self._btn.config(text="Stop proxy")
-        self._btn.set_bg(C["danger"], C["danger_hov"])
-        self._status_dot.config(fg=C["ok"])
-        self._status_text.config(text="Running", fg=C["ok"])
-
-    def _do_stop(self):
-        try:
-            self.proxy.stop()
-        except Exception as e:
-            self.proxy.log_q.put(("ERROR", f"Error during stop: {e}"))
-        self.after(0, self._after_stop)
-
-    def _after_stop(self):
-        for w in self._rows:
-            w.config(state="normal")
-        self._btn.config(text="Start proxy", state="normal")
-        self._btn.set_bg(C["ok"], C["ok_hov"])
-        self._status_dot.config(fg=C["danger"])
-        self._status_text.config(text="Stopped", fg=C["text_dim"])
-
-    # ── Saved settings ───────────────────────────────────────────────────────
-    def _screen_settings(self):
-        """The settings as shown on screen, keyed like default_settings().
-
-        A number field that does not hold an integer right now (text typed
-        into Port, say) is None, so that field
-        keeps its previously stored value. OverflowError is caught too: Tk
-        reads "inf" as a float that int() cannot convert.
-        """
-        values = {}
-        for name, var in (("port",     self._port_var),
-                          ("fragment", self._frag_var),
-                          ("secure_dns", self._doh_var),
-                          ("verbose",  self._verbose_var)):
-            try:
-                values[name] = var.get()
-            except (tk.TclError, ValueError, OverflowError):
-                values[name] = None
-        if values.get("secure_dns") is not None:
-            values["no_doh"] = not values.pop("secure_dns")
-        else:
-            values.pop("secure_dns", None)
-        return values
+        self.settings = {
+            "port": int(self.set_port.get_value()),
+            "fragment": int(self.set_frag.get_value()),
+            "no_doh": not self.set_doh.get_active(),
+            "verbose": self.set_verbose.get_active(),
+        }
+        self.doh_url = self.set_url.get_text().strip()
+        self._refresh_settings_ui()
+        if self._saving:
+            GLib.source_remove(self._saving)
+        self._saving = GLib.timeout_add(400, self._save_settings)
 
     def _save_settings(self, quiet=False):
-        """Store the on-screen settings for the next launch. A failure shows
-        one WARNING line in the log, or nothing when quiet (on exit, where the
-        log is about to disappear and nothing may hold up shutdown)."""
-        try:
-            ok = save_linux_settings(self._screen_settings())
+        if self._saving:
+            GLib.source_remove(self._saving)
+            self._saving = 0
+        ok = save_linux_settings(self.settings)
+        # A half-typed URL is never stored; the last good one is kept.
+        if self._url_error() is None:
             try:
-                save_custom_doh_url(self._doh_url_var.get().strip())
+                save_custom_doh_url(self.doh_url)
             except OSError:
-                if not quiet:
-                    self._append_friendly(
-                        "WARNING", "Could not save the custom DNS endpoint.")
-        except Exception:
-            ok = False
+                ok = False
         if not ok and not quiet:
-            self._append_friendly("WARNING", "Could not save your settings.")
+            self._toast("Could not save your settings")
+        return GLib.SOURCE_REMOVE
 
-    def _schedule_linux_settings_save(self, *_args):
-        """Debounce edits so Linux settings persist shortly after changes."""
-        if self.proxy.has_session:
+    def _reset_settings(self):
+        before = self.settings, self.doh_url
+        self.settings, self.doh_url = default_settings(), ""
+        self._load_settings_into_rows()
+        self._settings_edited()
+        toast = Adw.Toast(title="Settings reset", button_label="Undo")
+        toast.connect("button-clicked", lambda *_: self._undo_reset(*before))
+        self.toasts.add_toast(toast)
+
+    def _undo_reset(self, settings, doh_url):
+        self.settings, self.doh_url = settings, doh_url
+        self._load_settings_into_rows()
+        self._settings_edited()
+
+    def _url_error(self):
+        try:
+            validate_custom_doh_url(self.doh_url)
+        except ValueError as exc:
+            return str(exc)
+        return None
+
+    def _session_settings(self):
+        """The settings a session depends on; verbose applies immediately."""
+        secure = not self.settings["no_doh"]
+        return (self.settings["port"], self.settings["fragment"], secure,
+                self.doh_url if secure else "")
+
+    def _refresh_settings_ui(self):
+        secure = not self.settings["no_doh"]
+        error = self._url_error() if secure else None
+        self.set_url.set_sensitive(secure)
+        for widget in (self.set_url, self.url_note):
+            (widget.add_css_class if error else widget.remove_css_class)("error")
+        (self.url_note.remove_css_class if error
+         else self.url_note.add_css_class)("dim-label")
+        self.url_note.set_label(
+            error or "Leave blank for automatic resolvers. A custom one is used on "
+                     "its own: if it fails, lookups fail rather than fall back.")
+
+        port, frag, _secure, url = self.running_with or self._session_settings()
+        if self.running_with:
+            secure = _secure
+        self.row_address.set_subtitle(f"127.0.0.1:{port}")
+        self.row_frag.set_subtitle(f"{frag} byte" if frag == 1 else f"{frag} bytes")
+        self.row_dns.set_subtitle(
+            "System DNS" if not secure
+            else f"Secure, {url.split('/')[2] if url.count('/') >= 2 else 'custom'}" if url
+            else "Secure, automatic")
+        self._refresh_banner()
+
+    # ── Session state ────────────────────────────────────────────────────────
+    def _set_state(self, state):
+        self.state = state
+        busy = state in (STARTING, STOPPING)
+        self.lookup_action("toggle").set_enabled(not busy)
+        self.lookup_action("hide").set_enabled(state == ON)
+        self.power_stack.set_visible_child_name("busy" if busy else "icon")
+        (self.power.add_css_class if state == ON
+         else self.power.remove_css_class)("on")
+        label = "Stop Proxy" if state == ON else "Start Proxy"
+        self.power.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        title, text = {
+            OFF: ("Proxy is off", "Apps connect directly. Press the button to start."),
+            STARTING: ("Starting…", "Pointing GNOME at HelloShard"),
+            ON: ("Proxy is on", "Apps that use the system proxy go through HelloShard"),
+            STOPPING: ("Stopping…", "Restoring your proxy settings"),
+        }[state]
+        self.status_title.set_label(title)
+        self.status_text.set_label(text)
+        self.stats.set_reveal_child(state == ON)
+        self._update_stats()
+        self._refresh_settings_ui()
+
+    def _on_toggle(self):
+        if self.state == OFF:
+            self.start()
+        elif self.state == ON:
+            self.stop()
+
+    def start(self):
+        # Commit a number still being typed into a spin row.
+        self.set_port.update()
+        self.set_frag.update()
+        port, frag, secure, url = wanted = self._session_settings()
+        if url and self._url_error():
+            self.stack.set_visible_child_name("settings")
+            self.set_url.grab_focus()
+            self._toast("Fix the custom resolver URL first")
             return
-        if self._linux_autosave_after is not None:
+        self._save_settings()
+        self._set_state(STARTING)
+
+        def work():
             try:
-                self.after_cancel(self._linux_autosave_after)
-            except tk.TclError:
-                pass
-        self._linux_autosave_after = self.after(400, self._autosave_linux_settings)
+                self.proxy.start(port, frag, secure, doh_url=url)
+            except Exception as exc:
+                return exc
+            return None
 
-    def _autosave_linux_settings(self):
-        self._linux_autosave_after = None
-        self._save_settings(quiet=True)
+        self._run(work, lambda error: self._started(error, wanted))
 
-    # ── Log helpers ──────────────────────────────────────────────────────────
-    def _poll_log(self):
-        try:
-            # The accept loop died and failed safe on its own thread; this is
-            # where the UI learns of it and shows the session as stopped.
-            if self.proxy.take_unexpected_stop():
-                self._after_stop()
-            verbose = self._verbose_var.get()
-            for _ in range(_LOG_DRAIN_PER_TICK):
-                try:
-                    level, msg = self.proxy.log_q.get_nowait()
-                except queue.Empty:
-                    break
-                if verbose:
-                    self._append_raw(level, msg)
-                else:
-                    formatted = friendly_format(level, msg)
-                    if formatted is not None:
-                        self._append_friendly(*formatted)
-            self._trim_log()
-        finally:
-            # Keep polling even if one tick failed: this loop is also how an
-            # unexpected stop reaches the UI.
-            self.after(120, self._poll_log)
+    def _started(self, error, wanted):
+        if error is not None:
+            message = describe_start_error(error, wanted[0])
+            self._log("ERROR", f"Could not start: {message}")
+            self._set_state(OFF)
+            self._toast(message, seconds=8)
+            return
+        self.running_with = wanted
+        self.restore_failed = False
+        self._set_state(ON)
 
-    def _trim_log(self):
-        """Keep only the newest _LOG_MAX_LINES lines in the log panel."""
-        # Every entry ends with a newline, so "end-1c" sits on the empty line
-        # after the last entry: its line number is the line count plus one.
-        lines = int(self._log.index("end-1c").split(".")[0]) - 1
-        excess = lines - _LOG_MAX_LINES
-        if excess > 0:
-            self._log.config(state="normal")
-            self._log.delete("1.0", f"{excess + 1}.0")
-            self._log.config(state="disabled")
+    def stop(self, then=None):
+        """End the session, then call `then(ok)`."""
+        self._after_stop = then
+        self._set_state(STOPPING)
 
-    def _append_raw(self, level, msg):
-        ts = time.strftime("%H:%M:%S")
-        self._log.config(state="normal")
-        self._log.insert("end", f"{ts}  ", "ts")
-        tag = level if level in ("INFO", "WARNING", "ERROR", "DEBUG") else "INFO"
-        self._log.insert("end", f"{level:<7}  ", "level")
-        self._log.insert("end", f"{msg}\n", tag)
-        self._log.see("end")
-        self._log.config(state="disabled")
-
-    def _append_friendly(self, level, msg):
-        ts = time.strftime("%H:%M:%S")
-        self._log.config(state="normal")
-        self._log.insert("end", f"{ts}   ", "ts")
-        tag = level if level in self._log.tag_names() else "INFO"
-        self._log.insert("end", f"{msg}\n", tag)
-        self._log.see("end")
-        self._log.config(state="disabled")
-
-    def _clear_log(self):
-        self._log.config(state="normal")
-        self._log.delete("1.0", "end")
-        self._log.config(state="disabled")
-
-    # ── Shutdown ─────────────────────────────────────────────────────────────
-    def _ensure_stop(self):
-        # Last chance at interpreter exit. Restore whatever the UI or the
-        # server believe: stop() is idempotent and a no-op without a record.
-        try:
-            self.proxy.stop()
-        except Exception:
-            pass
-
-    def _on_close(self):
-        # Save while the window exists; a storage problem must not delay exit.
-        if self._linux_autosave_after is not None:
-            try:
-                self.after_cancel(self._linux_autosave_after)
-            except tk.TclError:
-                pass
-            self._linux_autosave_after = None
-        self._save_settings(quiet=True)
-        if self.proxy.has_session:
-            self._btn.config(state="disabled")
-            threading.Thread(target=self._shutdown_and_close, daemon=True).start()
-        else:
-            # No session, yet still restore: it is cheap, and it covers a
-            # record a failed earlier restore left behind.
+        def work():
             try:
                 self.proxy.stop()
-            except Exception:
-                pass
-            self.destroy()
+            except Exception as exc:
+                return exc
+            return None
 
-    def _shutdown_and_close(self):
+        self._run(work, self._stopped)
+
+    def _stopped(self, error=None):
+        self.running_with = None
+        self.restore_failed = error is not None
+        if error is not None:
+            self._log("ERROR", f"Could not restore proxy settings: {error}")
+        self._set_state(OFF)
+        then, self._after_stop = self._after_stop, None
+        if then is not None:
+            then(error is None)
+
+    def _restart(self):
+        self.stop(then=lambda ok: self.start() if ok else None)
+
+    def _run(self, work, done):
+        """Run blocking work off the UI thread, then done(result) on it."""
+        def body():
+            result = work()
+            GLib.idle_add(lambda: (done(result), GLib.SOURCE_REMOVE)[1])
+        self._busy_thread = threading.Thread(target=body, daemon=True)
+        self._busy_thread.start()
+
+    # ── Banner ───────────────────────────────────────────────────────────────
+    def _refresh_banner(self):
+        banner = None
+        if self.state == OFF and self.restore_failed:
+            banner = ("Your proxy settings could not be restored, so apps may be "
+                      "offline", "Try Again", self.stop)
+        elif self.state == ON and self._proxy_taken_over():
+            banner = ("The system proxy was changed outside HelloShard, so apps "
+                      "are not using it", "Use HelloShard", self._restart)
+        elif (self.state == ON and self.running_with != self._session_settings()
+              and not (self.doh_url and not self.settings["no_doh"]
+                       and self._url_error())):
+            banner = ("Restart the proxy to use your new settings", "Restart",
+                      self._restart)
+        if banner is None:
+            self.banner.set_revealed(False)
+            return
+        title, button, self._banner_action = banner
+        self.banner.set_title(title)
+        self.banner.set_button_label(button)
+        self.banner.set_revealed(True)
+
+    def _watch_system_proxy(self):
+        self._system_proxy = _system_proxy_settings()
+        for settings in self._system_proxy or ():
+            settings.connect("changed", lambda *_: self._refresh_banner())
+
+    def _proxy_taken_over(self):
+        if not self._system_proxy:
+            return False
+        root, http = self._system_proxy
+        return (root.get_string("mode") != "manual"
+                or http.get_string("host") != "127.0.0.1"
+                or http.get_int("port") != self.proxy.port)
+
+    # ── Periodic update ──────────────────────────────────────────────────────
+    def _tick(self):
         try:
-            self.proxy.stop()
+            # The accept loop can fail and end the session on its own thread;
+            # this is where the window learns of it.
+            if self.proxy.take_unexpected_stop() and self.state == ON:
+                self._stopped()
+                note = Gio.Notification.new("HelloShard stopped unexpectedly")
+                note.set_body("Your previous proxy settings were restored.")
+                self.get_application().send_notification("stopped", note)
+            self._drain_log()
+            self._update_stats()
+        except Exception as exc:
+            print(f"helloshard: {exc!r}")
+        return GLib.SOURCE_CONTINUE
+
+    def _update_stats(self):
+        if self.state != ON:
+            return
+        active, total = self.proxy.connections
+        self.stat_uptime.set_label(
+            format_uptime(time.monotonic() - (self.proxy.started_at or time.monotonic())))
+        self.stat_active.set_label(str(active))
+        self.stat_total.set_label(f"{total:,}")
+
+    # ── Activity log ─────────────────────────────────────────────────────────
+    def _drain_log(self):
+        fresh = []
+        for _ in range(LOG_DRAIN_PER_TICK):
+            try:
+                level, msg = self.proxy.log_q.get_nowait()
+            except queue.Empty:
+                break
+            entry = ((level, msg) if self.settings["verbose"]
+                     else friendly_format(level, msg))
+            if entry is not None:
+                fresh.append(entry)
+        if fresh:
+            self._add_entries(fresh)
+
+    def _log(self, level, text):
+        self._drain_log()          # keep events in the order they happened
+        self._add_entries([(level, text)])
+
+    def _add_entries(self, entries):
+        """Add (level, text) pairs, oldest first. Repeats become one counted
+        entry, since browsers open many connections to the same site."""
+        newest = self.log.get_item(0)
+        replace = 0
+        added = []
+        for level, text in entries:
+            last = added[-1] if added else newest
+            if last is not None and (last.level, last.text) == (level, text):
+                merged = LogEntry(level, text, last.count + 1)
+                if added:
+                    added[-1] = merged
+                else:
+                    added.append(merged)
+                    replace = 1
+            else:
+                added.append(LogEntry(level, text))
+        self.log.splice(0, replace, added[::-1])
+        excess = self.log.get_n_items() - LOG_MAX_ENTRIES
+        if excess > 0:
+            self.log.splice(LOG_MAX_ENTRIES, excess, [])
+
+    def _log_matches(self, entry):
+        if self.problems.get_active() and entry.level not in ("WARNING", "ERROR"):
+            return False
+        return self.search.get_text().strip().lower() in entry.text.lower()
+
+    def _refilter(self):
+        self.log_filter.changed(Gtk.FilterChange.DIFFERENT)
+        self._update_log_page()
+
+    def _update_log_page(self):
+        if not hasattr(self, "log_pages"):
+            return
+        if self.log_view.get_n_items():
+            self.log_pages.set_visible_child_name("list")
+            return
+        filtered = self.log.get_n_items() > 0
+        self.log_empty.set_title("No Matches" if filtered else "No Activity Yet")
+        self.log_empty.set_description(
+            "Try a different search or filter" if filtered
+            else "Connections appear here while the proxy is on")
+        self.log_pages.set_visible_child_name("empty")
+
+    @staticmethod
+    def _setup_log_row(_factory, item):
+        row = Gtk.Box(spacing=12, css_classes=["log-row"])
+        row.icon = Gtk.Image(valign=Gtk.Align.START, margin_top=2)
+        row.text = Gtk.Label(xalign=0, hexpand=True, wrap=True, selectable=True,
+                             wrap_mode=Pango.WrapMode.WORD_CHAR)
+        row.count = Gtk.Label(css_classes=["caption", "dim-label", "numeric"])
+        row.time = Gtk.Label(valign=Gtk.Align.START, margin_top=2,
+                             css_classes=["caption", "dim-label", "numeric"])
+        for widget in (row.icon, row.text, row.count, row.time):
+            row.append(widget)
+        item.set_child(row)
+        item.set_activatable(False)
+        item.set_focusable(False)
+
+    @staticmethod
+    def _bind_log_row(_factory, item):
+        row, entry = item.get_child(), item.get_item()
+        icon, style = _LEVEL_ICONS.get(entry.level, _DEFAULT_ICON)
+        row.icon.set_from_icon_name(icon)
+        row.icon.set_css_classes([style])
+        row.text.set_label(entry.text.removeprefix("→").strip())
+        row.count.set_label(f"×{entry.count}" if entry.count > 1 else "")
+        row.time.set_label(entry.time)
+
+    # ── Small actions ────────────────────────────────────────────────────────
+    def _toast(self, text, seconds=4):
+        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text),
+                                        timeout=seconds))
+
+    def _copy_address(self, *_):
+        self.get_clipboard().set(self.row_address.get_subtitle())
+        self._toast("Address copied")
+
+    def _copy_log(self, *_):
+        entries = [self.log_view.get_item(i)
+                   for i in range(self.log_view.get_n_items() - 1, -1, -1)]
+        self.get_clipboard().set("\n".join(
+            f"{e.time}  {e.level:<7}  {e.text}"
+            + (f"  (×{e.count})" if e.count > 1 else "") for e in entries))
+        self._toast("Log copied")
+
+    def _on_find(self):
+        self.stack.set_visible_child_name("activity")
+        self.search.grab_focus()
+
+    # ── Closing ──────────────────────────────────────────────────────────────
+    def _on_close_request(self, *_):
+        if self.state == OFF:
+            self.get_application().finish()
+        elif self.state == ON:
+            dialog = Adw.AlertDialog(
+                heading="Stop the proxy and quit?",
+                body="HelloShard can also keep running without a window. "
+                     "Open it again to get back here.")
+            dialog.add_response("cancel", "_Cancel")
+            dialog.add_response("hide", "_Keep Running")
+            dialog.add_response("stop", "_Stop and Quit")
+            dialog.set_response_appearance("stop", Adw.ResponseAppearance.DESTRUCTIVE)
+            dialog.set_default_response("hide")
+            dialog.set_close_response("cancel")
+            dialog.connect("response", self._on_close_response)
+            dialog.present(self)
+        return True
+
+    def _on_close_response(self, _dialog, response):
+        if response == "hide":
+            self.set_visible(False)
+        elif response == "stop":
+            self.quit_cleanly()
+
+    def quit_cleanly(self):
+        if self.state in (STARTING, STOPPING):
+            return                # finishing that first; ask again in a moment
+        if self.state == ON:
+            # If the settings could not be restored, stay open and say so.
+            self.stop(then=lambda ok: self.get_application().finish() if ok
+                      else self.present())
+        else:
+            self.get_application().finish()
+
+
+class HelloShardApp(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+        GLib.set_application_name("HelloShard")
+        self.window = None
+        self.proxy = None
+        self.connect("startup", self._on_startup)
+        self.connect("activate", self._on_activate)
+
+    def _on_startup(self, _app):
+        Gtk.Window.set_default_icon_name("helloshard")
+        display = Gdk.Display.get_default()
+        Gtk.IconTheme.get_for_display(display).add_search_path(str(ICON_DIR))
+        provider = Gtk.CssProvider()
+        provider.load_from_path(str(STYLE_PATH))
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        for name, handler, keys in (("quit", self._on_quit, ["<Control>q"]),
+                                    ("about", self._on_about, [])):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", handler)
+            self.add_action(action)
+            self.set_accels_for_action(f"app.{name}", keys)
+        self.set_accels_for_action("win.toggle", ["<Control>p"])
+        self.set_accels_for_action("win.find", ["<Control>f"])
+        self.set_accels_for_action("window.close", ["<Control>w"])
+        for index, page in enumerate(("home", "activity", "settings"), start=1):
+            self.set_accels_for_action(f"win.page::{page}", [f"<Alt>{index}"])
+
+    def _on_activate(self, _app):
+        if self.window is None:
+            # GTK already keeps this app single. The lock also covers an older
+            # HelloShard still running during an upgrade.
+            try:
+                locked = acquire_app_lock()
+                problem = ("An older HelloShard is still running. Close it, then "
+                           "open this one again.")
+            except OSError as exc:
+                locked, problem = False, f"HelloShard cannot use its data folder: {exc}"
+            if not locked:
+                self._show_blocked(problem)
+                return
+            self.proxy = ProxyServer()
+            self.proxy.recover()
+            atexit.register(self._stop_now)
+            # Logging out or shutting down ends the app with one of these.
+            # Without cleanup GNOME would keep pointing at a dead proxy and
+            # leave the user offline at the next login.
+            for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+                GLib.unix_signal_add(GLib.PRIORITY_HIGH, sig, self._on_signal)
+            self.window = Window(self)
+        self.window.present()
+
+    def _show_blocked(self, problem):
+        window = Adw.ApplicationWindow(application=self, title="HelloShard",
+                                       default_width=420, default_height=340)
+        button = Gtk.Button(label="Close", halign=Gtk.Align.CENTER,
+                            css_classes=["pill", "suggested-action"])
+        button.connect("clicked", lambda *_: window.close())
+        view = Adw.ToolbarView(content=Adw.StatusPage(
+            icon_name="helloshard", title="HelloShard Can’t Open",
+            description=GLib.markup_escape_text(problem), child=button))
+        view.add_top_bar(Adw.HeaderBar())
+        window.set_content(view)
+        window.present()
+
+    def _on_quit(self, *_):
+        if self.window is not None:
+            self.window.quit_cleanly()
+        else:
+            self.quit()
+
+    def _on_signal(self):
+        self._stop_now()
+        self.finish()
+        return GLib.SOURCE_REMOVE
+
+    def _stop_now(self):
+        """Last chance to restore the proxy. Does nothing once restored."""
+        try:
+            if self.proxy is not None:
+                self.proxy.stop()
         except Exception:
             pass
-        self.after(0, self._final_destroy)
 
-    def _final_destroy(self):
-        self.destroy()
+    def finish(self):
+        if self.window is not None:
+            self.window._save_settings(quiet=True)
+        self._stop_now()
+        self.quit()
+
+    def _on_about(self, *_):
+        Adw.AboutDialog(
+            application_name="HelloShard", application_icon="helloshard",
+            developer_name="SpiderX09", version=PACKAGE_VERSION,
+            website="https://github.com/SpiderX09/helloshard-linux",
+            issue_url="https://github.com/SpiderX09/helloshard-linux/issues",
+            license_type=Gtk.License.MIT_X11,
+            developers=["SpiderX09"],
+            comments="Splits TLS handshakes into small pieces so connections get "
+                     "past filters that read website names. Not a VPN: it does not "
+                     "hide your IP address.\n\nBuilt on Reuzola’s SNIper.",
+        ).present(self.window)

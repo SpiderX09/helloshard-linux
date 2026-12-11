@@ -11,10 +11,16 @@ CONNECT_TIMEOUT = 10
 REQUEST_HEADER_TIMEOUT = 15.0
 DOH_TIMEOUT     = 4
 UDP_DNS_TIMEOUT = 2.0
-RESOLVE_BUDGET  = 3.0     # seconds — wall-clock cap for resolving ONE name
+RESOLVE_BUDGET  = 6.0     # seconds — wall-clock cap for resolving ONE name
                           # (separate from CONNECT_TIMEOUT, which governs the
                           # TCP connect to the already-resolved IP)
+DOH_ATTEMPT_TIMEOUT = 1.5 # cap per built-in DoH server, so one blackholed server
+                          # cannot use up the whole budget
+DOH_RETRY_AFTER = 120.0   # seconds a failed DoH server is tried last
 DNS_CACHE_MAX   = 1024
+DNS_TTL_MAX     = 86400   # never trust one DNS answer for longer than a day
+CLIENT_HELLO_TIMEOUT = 3.0   # wait for the rest of a split ClientHello
+HALF_CLOSE_TIMEOUT = 120.0   # idle time allowed once one side has finished
 MAX_CONNECTIONS = 256     # cap on concurrent handler threads (see accept loop)
 # IP-based DoH servers — no domain resolution needed, immune to DNS poisoning.
 #
