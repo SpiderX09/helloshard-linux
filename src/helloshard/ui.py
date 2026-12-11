@@ -552,7 +552,7 @@ class Window(Adw.ApplicationWindow):
             state["rows"].clear()
             session = self._session_settings()
             for method, frag in finder.candidates(session.secure):
-                row = Adw.ActionRow(title=finder.label(method, frag),
+                row = Adw.ActionRow(title=finder.label(method, frag, session.secure),
                                     subtitle="Testing…")
                 spinner = Gtk.Spinner(spinning=True)
                 row.add_suffix(spinner)

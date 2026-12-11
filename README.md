@@ -44,10 +44,10 @@ HelloShard runs a small proxy on your own computer that splits that message, so 
 
 ## Install
 
-You need Ubuntu 24.04 or 26.04 with GNOME. Download `helloshard-linux_2.1.1_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
+You need Ubuntu 24.04 or 26.04 with GNOME. Download `helloshard-linux_2.1.2_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
 
 ```sh
-sudo apt install "$HOME/Downloads/helloshard-linux_2.1.1_all.deb"
+sudo apt install "$HOME/Downloads/helloshard-linux_2.1.2_all.deb"
 ```
 
 Open **HelloShard** from your apps and press the power button. To remove it:

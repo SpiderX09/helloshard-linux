@@ -6,6 +6,15 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.1.2 — 2026-12-11
+
+### Changed
+
+- In Find what works, the row "No splitting" is now **Secure DNS only**, which
+  says what it tests: HelloShard's secure DNS, with the site name sent whole.
+  With secure DNS off it is called **Without HelloShard**, since it is then
+  the same as connecting without HelloShard.
+
 ## 2.1.1 — 2026-12-11
 
 ### Fixed

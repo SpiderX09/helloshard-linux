@@ -34,11 +34,13 @@ def candidates(use_doh):
     return ((ORDINARY, 0),) + CANDIDATES if use_doh else CANDIDATES
 
 
-def label(method, frag):
-    if method == ORDINARY:
+def label(method, frag, use_doh=True):
+    """A row's name. With secure DNS off, sending the name whole is exactly
+    how a browser connects without HelloShard."""
+    if method == ORDINARY or (method == DIRECT and not use_doh):
         return "Without HelloShard"
     if method == DIRECT:
-        return "No splitting"
+        return "Secure DNS only"
     return describe(method, frag)
 
 
