@@ -95,6 +95,13 @@ def test_versions_are_parsed_strictly():
         assert updates.parse_version(bad) is None
 
 
+def test_updates_through_apt_follow_the_sources_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(updates, "APT_SOURCES", tmp_path / "helloshard.sources")
+    assert not updates.comes_with_system_updates()
+    (tmp_path / "helloshard.sources").write_text("Types: deb\n")
+    assert updates.comes_with_system_updates()
+
+
 def test_update_check(monkeypatch):
     def answer(body):
         monkeypatch.setattr(updates.urllib.request, "urlopen",

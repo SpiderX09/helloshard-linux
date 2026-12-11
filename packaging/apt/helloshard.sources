@@ -1,0 +1,8 @@
+# HelloShard updates. Added by the helloshard-linux package so new versions
+# arrive with your other software updates. Delete this file to stop them;
+# upgrades of the package will not add it back.
+Types: deb
+URIs: https://spiderx09.github.io/helloshard-linux/apt
+Suites: stable
+Components: main
+Signed-By: /usr/share/keyrings/helloshard-archive-keyring.asc

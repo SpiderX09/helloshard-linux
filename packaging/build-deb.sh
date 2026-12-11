@@ -31,6 +31,8 @@ mkdir -p "$ROOT/DEBIAN" \
          "$ROOT/usr/bin" \
          "$ROOT/usr/share/applications" \
          "$ROOT/etc/xdg/autostart" \
+         "$ROOT/etc/apt/sources.list.d" \
+         "$ROOT/usr/share/keyrings" \
          "$ROOT/usr/share/icons/hicolor/256x256/apps" \
          "$ROOT/usr/share/icons/hicolor/scalable/apps"
 install -m 0644 "$CONTROL_FILE" "$ROOT/DEBIAN/control"
@@ -89,7 +91,16 @@ OnlyShowIn=GNOME;
 NoDisplay=true
 Terminal=false
 EOF
-printf '/etc/xdg/autostart/io.github.SpiderX09.HelloShard.Recover.desktop\n' > "$ROOT/DEBIAN/conffiles"
+# Updates: the package adds HelloShard's apt repository and the key it is
+# signed with. The sources file is a conffile, so a user who deletes it to
+# stop updates keeps it deleted across upgrades.
+install -m 0644 "$PROJECT_DIR/packaging/apt/helloshard.sources" \
+    "$ROOT/etc/apt/sources.list.d/helloshard.sources"
+install -m 0644 "$PROJECT_DIR/packaging/apt/helloshard-archive-keyring.asc" \
+    "$ROOT/usr/share/keyrings/helloshard-archive-keyring.asc"
+
+printf '%s\n' /etc/xdg/autostart/io.github.SpiderX09.HelloShard.Recover.desktop \
+    /etc/apt/sources.list.d/helloshard.sources > "$ROOT/DEBIAN/conffiles"
 
 find "$ROOT" -type d -exec chmod 0755 {} +
 find "$ROOT" -type f -exec chmod 0644 {} +

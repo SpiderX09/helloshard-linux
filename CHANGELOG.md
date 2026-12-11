@@ -6,6 +6,17 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.2.0 — 2026-12-11
+
+### New
+
+- **Updates install themselves.** The package now adds HelloShard's signed apt
+  repository, so new versions arrive with your other software updates. To
+  stop that, delete `/etc/apt/sources.list.d/helloshard.sources`; upgrades
+  will not add it back.
+- When a new version is out, the notice says it arrives with your software
+  updates, rather than asking you to download it.
+
 ## 2.1.2 — 2026-12-11
 
 ### Changed

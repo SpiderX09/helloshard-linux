@@ -815,8 +815,11 @@ class Window(Adw.ApplicationWindow):
             banner = ("Secure DNS cannot be reached, so sites may not load",
                       "DNS Settings",
                       lambda: self.stack.set_visible_child_name("settings"))
+        elif self.new_version and updates.comes_with_system_updates():
+            banner = (f"HelloShard {self.new_version} arrives with your next "
+                      "software updates", "What’s New", self._open_releases)
         elif self.new_version:
-            banner = (f"HelloShard {self.new_version} is available", "View",
+            banner = (f"HelloShard {self.new_version} is available", "Download",
                       self._open_releases)
         if banner is None:
             self.banner.set_revealed(False)
