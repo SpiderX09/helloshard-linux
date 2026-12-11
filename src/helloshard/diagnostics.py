@@ -55,7 +55,7 @@ def report(settings, custom_resolver, running, total, problems, toolkit):
         f" ({os.environ.get('XDG_SESSION_TYPE', 'unknown')})",
         f"Python: {platform.python_version()}, {toolkit}",
         f"Proxy: {onoff(running)}, {total} connections",
-        f"Fragment size: {settings['fragment']}",
+        f"Method: {settings['method']}, piece size {settings['fragment']}",
         f"Default port: {'yes' if settings['port'] == 8881 else 'no'}",
         f"Secure DNS: {onoff(not settings['no_doh'])}",
         f"Ordinary DNS as backup: {onoff(settings['dns_fallback'])}",

@@ -18,6 +18,7 @@ from helloshard.config import (
     REQUEST_HEADER_TIMEOUT, _HOP_BY_HOP,
 )
 from helloshard.dns import resolve_doh
+from helloshard.shaping import PIECES, send_hello
 
 _POLL_SECONDS = 15.0
 
@@ -174,6 +175,7 @@ def _first_record_size(data):
 
 
 def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None, fallback=False,
+                   shape=PIECES,
                    early=b"", track=None):
     remote = None
     try:
@@ -198,7 +200,7 @@ def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None, fallb
             elif is_client_hello(first):
                 log_q.put(("INFO", f"[frag {frag}B]  {host}:{port}"))
                 size = _first_record_size(first)
-                send_fragmented(remote, first[:size], frag)
+                send_hello(remote, first[:size], shape, frag)
                 if first[size:]:
                     remote.sendall(first[size:])
             else:
@@ -391,6 +393,7 @@ def _refuse_loop(client, log_q):
 
 
 def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None, fallback=False,
+                  shape=PIECES,
                   track=None):
     """Serve one client connection and refuse loops back to our own port."""
     try:
@@ -444,7 +447,8 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None, 
                 return
             log_q.put(("INFO", f"CONNECT  {host}:{port}"))
             handle_connect(client, host, port, use_doh, frag, log_q,
-                           doh_url=doh_url, fallback=fallback, early=body, track=track)
+                           doh_url=doh_url, fallback=fallback, early=body, track=track,
+                           shape=shape)
         else:
             target = _http_target(url)
             if target is None:

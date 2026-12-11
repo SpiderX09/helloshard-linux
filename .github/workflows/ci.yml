@@ -22,7 +22,7 @@ jobs:
       - name: Install tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3 python3-pytest \
+          apt-get install -y --no-install-recommends python3 python3-pytest openssl \
             xvfb xauth dbus adwaita-icon-theme gsettings-desktop-schemas
       - name: Build and install the package
         run: |

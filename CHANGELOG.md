@@ -6,6 +6,26 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.1.0 — 2026-12-11
+
+### New
+
+- **Find what works.** Enter a blocked site and HelloShard tries every method,
+  then offers to switch to the fastest one that gets through. It also says when
+  a site is not blocked, when its address is blocked, or when the network
+  answers in its place.
+- **Three new methods**, chosen in Settings:
+  - **Name split** cuts the site's name in two. It is the fastest.
+  - **Record split** divides the name between two TLS records, which gets past
+    filters that join packets back together.
+  - **Record split + pieces** does both.
+- **Site Still Blocked?** on Home, and <kbd>Ctrl</kbd>+<kbd>T</kbd>.
+
+### Changed
+
+- "Fragment size" is now "Piece size", and appears only for the methods that
+  use it. Existing settings keep the small-pieces method.
+
 ## 2.0.0 — 2026-12-11
 
 ### Privacy
