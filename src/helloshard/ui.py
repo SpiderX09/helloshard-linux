@@ -7,7 +7,7 @@ import queue
 import signal
 import threading
 import time
-from collections import Counter
+from collections import Counter, namedtuple
 
 import gi
 
@@ -16,7 +16,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from helloshard import APP_ID, REPOSITORY, __version__  # noqa: E402
-from helloshard import autostart, diagnostics, updates  # noqa: E402
+from helloshard import autostart, diagnostics, finder, shaping, updates  # noqa: E402
 from helloshard.dns import secure_dns_failures, validate_custom_doh_url  # noqa: E402
 from helloshard.linuxprefs import load_custom_doh_url, save_custom_doh_url  # noqa: E402
 from helloshard.linuxproxy import acquire_app_lock  # noqa: E402
@@ -36,6 +36,9 @@ TICK_MS = 200
 UPDATE_CHECK_SECONDS = 24 * 60 * 60
 # Failed secure lookups in a row before saying that secure DNS is blocked.
 DNS_FAILURES_TO_WARN = 3
+
+# What a session depends on. Verbose logging applies at once instead.
+Session = namedtuple("Session", "port fragment method secure url fallback")
 
 OFF, STARTING, ON, STOPPING = "off", "starting", "on", "stopping"
 
@@ -156,6 +159,7 @@ class Window(Adw.ApplicationWindow):
         self.add_breakpoint(narrow)
 
         for name, handler in (("toggle", self._on_toggle), ("find", self._on_find),
+                              ("find-what-works", self.find_what_works),
                               ("hide", lambda: self.set_visible(False))):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda _a, _p, h=handler: h())
@@ -200,13 +204,16 @@ class Window(Adw.ApplicationWindow):
         copy.connect("clicked", self._copy_address)
         self.row_address.add_suffix(copy)
         self.row_dns = self._link_row("DNS")
-        self.row_frag = self._link_row("Fragment size")
+        self.row_frag = self._link_row("Method")
         for row in (self.row_address, self.row_dns, self.row_frag):
             details.add(row)
 
+        find = Gtk.Button(label="Site Still Blocked?", halign=Gtk.Align.CENTER,
+                          action_name="win.find-what-works", css_classes=["pill"])
+
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
                       margin_top=12, margin_bottom=24, margin_start=16, margin_end=16)
-        for child in (hero, self.stats, details):
+        for child in (hero, self.stats, details, find):
             box.append(child)
         return Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
                                   child=Adw.Clamp(child=box, maximum_size=480))
@@ -274,10 +281,18 @@ class Window(Adw.ApplicationWindow):
         page = Adw.PreferencesPage()
 
         group = Adw.PreferencesGroup(title="Connection")
+        finding = Adw.ActionRow(title="Find what works", activatable=True,
+                                action_name="win.find-what-works",
+                                subtitle="Test a blocked site with every method")
+        finding.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+        self.set_method = Adw.ComboRow(
+            title="Method", model=Gtk.StringList.new([t for t, _ in shaping.METHODS]))
         self.set_frag = Adw.SpinRow.new_with_range(FRAGMENT_MIN, FRAGMENT_MAX, 1)
-        self.set_frag.set_title("Fragment size")
-        self.set_frag.set_subtitle("Bytes per piece. 2 suits most networks: try 1 if "
-                                   "sites stay blocked, or 4 to 8 if pages load slowly.")
+        self.set_frag.set_title("Piece size")
+        self.set_frag.set_subtitle("Bytes per piece. Smaller is harder to read, "
+                                   "larger is faster")
+        group.add(finding)
+        group.add(self.set_method)
         self.set_port = Adw.SpinRow.new_with_range(PORT_MIN, PORT_MAX, 1)
         self.set_port.set_title("Port")
         self.set_port.set_subtitle("Change only if another app already uses it")
@@ -334,7 +349,7 @@ class Window(Adw.ApplicationWindow):
         group.add(reset)
         page.add(group)
 
-        for row, prop in ((self.set_frag, "value"), (self.set_port, "value"),
+        for row, prop in ((self.set_method, "selected"), (self.set_frag, "value"), (self.set_port, "value"),
                           (self.set_doh, "active"), (self.set_verbose, "active"),
                           (self.set_fallback, "active"),
                           (self.set_updates, "active"), (self.set_url, "text")):
@@ -401,11 +416,185 @@ class Window(Adw.ApplicationWindow):
         dialog.connect("closed", closed)
         dialog.present(self)
 
+    # ── Find What Works ──────────────────────────────────────────────────────
+    _PROBLEMS = {
+        finder.UNREACHABLE: "Could not connect", finder.RESET: "Blocked",
+        finder.INTERCEPTED: "Answered by someone else", finder.TIMEOUT: "No answer",
+        finder.TLS: "Did not work",
+    }
+
+    def find_what_works(self):
+        site = Adw.EntryRow(title="Blocked site, for example example.org",
+                            input_purpose=Gtk.InputPurpose.URL,
+                            show_apply_button=False)
+        test = Gtk.Button(label="Test", valign=Gtk.Align.CENTER,
+                          css_classes=["suggested-action"])
+        site.add_suffix(test)
+        ask = Adw.PreferencesGroup(
+            description="HelloShard connects to the site with each method, the way "
+                        "your browser would, and finds one that gets through. It "
+                        "uses your DNS settings and takes a few seconds.")
+        ask.add(site)
+        results = Adw.PreferencesGroup(title="Methods", visible=False)
+        outcome_icon = Gtk.Image(pixel_size=32, valign=Gtk.Align.START)
+        outcome_title = Gtk.Label(xalign=0, wrap=True, css_classes=["title-4"])
+        outcome_text = Gtk.Label(xalign=0, wrap=True)
+        use = Gtk.Button(label="Use This Method", halign=Gtk.Align.START,
+                         visible=False, margin_top=6,
+                         css_classes=["pill", "suggested-action"])
+        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
+        for child in (outcome_title, outcome_text, use):
+            words.append(child)
+        outcome = Gtk.Box(spacing=14, visible=False, css_classes=["card"])
+        for side in ("top", "bottom", "start", "end"):
+            getattr(outcome, f"set_margin_{side}")(0)
+        inner = Gtk.Box(spacing=14, margin_top=14, margin_bottom=14,
+                        margin_start=14, margin_end=14, hexpand=True)
+        inner.append(outcome_icon)
+        inner.append(words)
+        outcome.append(inner)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18,
+                      margin_top=12, margin_bottom=24, margin_start=18, margin_end=18)
+        for child in (ask, outcome, results):
+            box.append(child)
+        view = Adw.ToolbarView(content=Gtk.ScrolledWindow(
+            child=box, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True))
+        view.add_top_bar(Adw.HeaderBar())
+        dialog = Adw.Dialog(title="Find What Works", child=view, content_width=480,
+                            content_height=640, focus_widget=site)
+        state = {"open": True, "rows": {}, "search": 0}
+        dialog.connect("closed", lambda *_: state.update(open=False))
+
+        def show_attempt(search, result):
+            if not state["open"] or search != state["search"]:
+                return
+            row, icon = state["rows"][(result.method, result.frag)]
+            icon.set_visible(False)
+            mark = Gtk.Image(icon_name="object-select-symbolic" if result.ok
+                             else "window-close-symbolic",
+                             css_classes=["success" if result.ok else "dim-label"])
+            row.add_suffix(mark)
+            row.set_subtitle(f"Worked in {result.seconds:.1f} s" if result.ok
+                             else self._PROBLEMS.get(result.problem, "Did not work"))
+
+        def finished(search, name, attempts, error):
+            if not state["open"] or search != state["search"]:
+                return
+            test.set_sensitive(True)
+            site.set_sensitive(True)
+            use.set_visible(False)
+            if error is not None:
+                results.set_visible(False)
+                title, text = (f"Could not look up {name}",
+                               "Check that you are online. Secure DNS may be blocked "
+                               "on this network: see the DNS settings.")
+            else:
+                kind, best = finder.verdict(attempts)
+                title, text = {
+                    "not-blocked": (f"{name} is not blocked here",
+                                    "It opens without any splitting. If your browser "
+                                    "still cannot open it, restart the browser."),
+                    "ip-blocked": ("The site’s address is blocked",
+                                   "HelloShard only helps with filters that read site "
+                                   "names. A VPN may get through."),
+                    "intercepted": ("Your network answers for this site",
+                                    "Something other than the real site replied, so "
+                                    "there is no way through with HelloShard."),
+                    "no-luck": ("Nothing got through",
+                                "This network’s filter reads the site name however it "
+                                "is split."),
+                    "found": ("Found a way through", ""),
+                }[kind]
+                if kind == "found":
+                    current = shaping.key(self.settings["method"],
+                                          self.settings["fragment"])
+                    if any(a.ok and shaping.key(a.method, a.frag) == current
+                           for a in attempts[1:]):
+                        text = "Your current method already gets through. Restart " \
+                               "your browser if the site still does not open."
+                    else:
+                        text = f"Switch to “{best.label}” to open {name}."
+                        use.set_visible(True)
+                        state["best"] = best
+            good = title.startswith(("Found", f"{name} is not"))
+            outcome_title.set_label(title)
+            outcome_text.set_label(text)
+            outcome_text.set_visible(bool(text))
+            outcome_icon.set_from_icon_name("object-select-symbolic" if good
+                                            else "dialog-warning-symbolic")
+            for css in ("success", "warning"):
+                outcome_icon.remove_css_class(css)
+            outcome_icon.add_css_class("success" if good else "warning")
+            outcome.set_visible(True)
+
+        def run_test(*_):
+            name = finder.clean_site(site.get_text())
+            if name is None:
+                site.add_css_class("error")
+                self._toast("Enter a site name, such as example.org")
+                return
+            site.remove_css_class("error")
+            site.set_text(name)
+            state["search"] += 1
+            search = state["search"]
+            test.set_sensitive(False)
+            site.set_sensitive(False)
+            outcome.set_visible(False)
+            for row, _icon in state["rows"].values():
+                results.remove(row)
+            state["rows"].clear()
+            for method, frag in finder.CANDIDATES:
+                label = ("No splitting" if method == finder.DIRECT
+                         else shaping.describe(method, frag))
+                row = Adw.ActionRow(title=label, subtitle="Testing…")
+                spinner = Gtk.Spinner(spinning=True)
+                row.add_suffix(spinner)
+                results.add(row)
+                state["rows"][(method, frag)] = (row, spinner)
+            results.set_visible(True)
+            session = self._session_settings()
+
+            def work():
+                try:
+                    attempts = finder.find(
+                        name, session.secure, session.url, session.fallback,
+                        report=lambda a: GLib.idle_add(show_attempt, search, a))
+                except OSError as exc:
+                    return None, exc
+                return attempts, None
+
+            def body():
+                attempts, error = work()
+                GLib.idle_add(finished, search, name, attempts, error)
+
+            threading.Thread(target=body, daemon=True).start()
+
+        def apply(*_):
+            best = state["best"]
+            self.settings = {**self.settings, "method": best.method}
+            if best.method in shaping.USES_PIECE_SIZE:
+                self.settings["fragment"] = best.frag
+            self._load_settings_into_rows()
+            self._settings_edited()
+            dialog.close()
+            if self.state == ON:
+                self._restart()
+                self._toast(f"Now using “{best.label}”")
+            else:
+                self._toast(f"“{best.label}” is used when you turn the proxy on")
+
+        test.connect("clicked", run_test)
+        site.connect("entry-activated", run_test)
+        use.connect("clicked", apply)
+        dialog.present(self)
+
     # ── Settings ─────────────────────────────────────────────────────────────
     def _load_settings_into_rows(self):
         self._loading = True
         self.set_port.set_value(self.settings["port"])
         self.set_frag.set_value(self.settings["fragment"])
+        self.set_method.set_selected(self.settings["method"])
         self.set_doh.set_active(not self.settings["no_doh"])
         self.set_verbose.set_active(self.settings["verbose"])
         self.set_fallback.set_active(self.settings["dns_fallback"])
@@ -421,6 +610,7 @@ class Window(Adw.ApplicationWindow):
             **self.settings,
             "port": int(self.set_port.get_value()),
             "fragment": int(self.set_frag.get_value()),
+            "method": self.set_method.get_selected(),
             "no_doh": not self.set_doh.get_active(),
             "verbose": self.set_verbose.get_active(),
             "dns_fallback": self.set_fallback.get_active(),
@@ -471,15 +661,19 @@ class Window(Adw.ApplicationWindow):
     def _session_settings(self):
         """The settings a session depends on; verbose applies immediately."""
         secure = not self.settings["no_doh"]
-        return (self.settings["port"], self.settings["fragment"], secure,
-                self.doh_url if secure else "",
-                secure and not self.doh_url and self.settings["dns_fallback"])
+        return Session(self.settings["port"], self.settings["fragment"],
+                       self.settings["method"], secure,
+                       self.doh_url if secure else "",
+                       secure and not self.doh_url and self.settings["dns_fallback"])
 
     def _refresh_settings_ui(self):
         secure = not self.settings["no_doh"]
         error = self._url_error() if secure else None
         self.set_url.set_sensitive(secure)
         self.set_fallback.set_sensitive(secure and not self.doh_url)
+        method = self.settings["method"]
+        self.set_frag.set_visible(method in shaping.USES_PIECE_SIZE)
+        self.set_method.set_subtitle(shaping.METHODS[method][1])
         for widget in (self.set_url, self.url_note):
             (widget.add_css_class if error else widget.remove_css_class)("error")
         (self.url_note.remove_css_class if error
@@ -487,10 +681,10 @@ class Window(Adw.ApplicationWindow):
         self.url_note.set_label(
             error or "Leave blank to use the built-in secure DNS servers.")
 
-        port, frag, secure, url, fallback = (self.running_with
-                                             or self._session_settings())
+        port, frag, method, secure, url, fallback = (self.running_with
+                                                     or self._session_settings())
         self.row_address.set_subtitle(f"127.0.0.1:{port}")
-        self.row_frag.set_subtitle(f"{frag} byte" if frag == 1 else f"{frag} bytes")
+        self.row_frag.set_subtitle(shaping.describe(method, frag))
         self.row_dns.set_subtitle(
             "System DNS" if not secure
             else f"Secure, {url.split('/')[2] if url.count('/') >= 2 else 'custom'}" if url
@@ -531,7 +725,7 @@ class Window(Adw.ApplicationWindow):
         # Commit a number still being typed into a spin row.
         self.set_port.update()
         self.set_frag.update()
-        port, frag, secure, url, fallback = wanted = self._session_settings()
+        port, frag, method, secure, url, fallback = wanted = self._session_settings()
         if url and self._url_error():
             self.stack.set_visible_child_name("settings")
             self.set_url.grab_focus()
@@ -543,7 +737,7 @@ class Window(Adw.ApplicationWindow):
         def work():
             try:
                 self.proxy.start(port, frag, secure, doh_url=url,
-                                 fallback=fallback)
+                                 fallback=fallback, method=method)
             except Exception as exc:
                 return exc
             return None
@@ -612,7 +806,7 @@ class Window(Adw.ApplicationWindow):
             banner = ("Restart the proxy to use your new settings", "Restart",
                       self._restart)
         elif (self.state == ON and self._dns_blocked
-              and not self.running_with[-1]):
+              and not self.running_with.fallback):
             banner = ("Secure DNS cannot be reached, so sites may not load",
                       "DNS Settings",
                       lambda: self.stack.set_visible_child_name("settings"))
@@ -867,6 +1061,7 @@ class HelloShardApp(Adw.Application):
             self.set_accels_for_action(f"app.{name}", keys)
         self.set_accels_for_action("win.toggle", ["<Control>p"])
         self.set_accels_for_action("win.find", ["<Control>f"])
+        self.set_accels_for_action("win.find-what-works", ["<Control>t"])
         self.set_accels_for_action("window.close", ["<Control>w"])
         for index, page in enumerate(("home", "activity", "settings"), start=1):
             self.set_accels_for_action(f"win.page::{page}", [f"<Alt>{index}"])

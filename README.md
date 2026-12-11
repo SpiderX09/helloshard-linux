@@ -24,13 +24,15 @@
 
 When you open a secure site, your browser first sends a *ClientHello* message that names the site in readable text. Some networks look for that name and block the connection.
 
-HelloShard runs a small proxy on your own computer that sends the message in tiny pieces, so simple filters never see the whole name. It also looks up sites over encrypted DNS, so the network cannot read or alter those lookups.
+HelloShard runs a small proxy on your own computer that splits that message, so filters that read it never see the whole name. It also looks up sites over encrypted DNS, so the network cannot read or alter those lookups.
 
 **It is not a VPN.** It does not hide your IP address or add encryption to your traffic, and it will not get past every filter. See [what it can and cannot do](docs/guide.md#limits).
 
 ## Features
 
 - **One button.** Turns the proxy on for your whole GNOME session, and puts your old settings back when you turn it off, log out, or recover from a crash.
+- **Find what works.** Enter a blocked site and HelloShard tries each way of splitting, then offers the one that gets through.
+- **Four ways to split.** From cutting the name in half, the fastest, to dividing it between TLS records for filters that join pieces back together.
 - **Secure DNS.** Encrypted lookups that move to another server when one is blocked. They never fall back to ordinary DNS unless you allow it. You can also use your own resolver, such as NextDNS.
 - **Live activity.** See and search every connection as it happens.
 - **Feels native.** GTK 4 and libadwaita, light and dark themes, keyboard shortcuts, and narrow windows.
@@ -42,10 +44,10 @@ HelloShard runs a small proxy on your own computer that sends the message in tin
 
 ## Install
 
-You need Ubuntu 24.04 or 26.04 with GNOME. Download `helloshard-linux_2.0.0_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
+You need Ubuntu 24.04 or 26.04 with GNOME. Download `helloshard-linux_2.1.0_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
 
 ```sh
-sudo apt install "$HOME/Downloads/helloshard-linux_2.0.0_all.deb"
+sudo apt install "$HOME/Downloads/helloshard-linux_2.1.0_all.deb"
 ```
 
 Open **HelloShard** from your apps and press the power button. To remove it:

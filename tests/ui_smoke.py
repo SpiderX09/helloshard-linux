@@ -64,12 +64,49 @@ def steps():
     w.lookup_action("toggle").activate(None)
     yield from until(lambda: w.state == ui.ON)
     assert mode() == "'manual'"
-    assert w.running_with[-1] is False, "ordinary DNS must be off by default"
+    assert w.running_with.fallback is False, "ordinary DNS must be off by default"
 
     w.set_frag.set_value(5)
     yield from until(lambda: "Restart" in banner(w))
     w._banner_action()
-    yield from until(lambda: w.state == ui.ON and w.running_with[1] == 5)
+    yield from until(lambda: w.state == ui.ON and w.running_with.fragment == 5)
+
+    w.set_method.set_selected(ui.shaping.RECORDS)
+    assert not w.set_frag.get_visible()
+    yield from until(lambda: "Restart" in banner(w))
+    w._banner_action()
+    yield from until(lambda: w.state == ui.ON
+                     and w.running_with.method == ui.shaping.RECORDS)
+    assert "Record split" in w.row_frag.get_subtitle()
+
+    # Find What Works, against a site that every method reaches
+    ui.finder.find = lambda name, *a, report=None, **k: [
+        (report(r), r)[1] for r in (ui.finder.Attempt(m, f, m == ui.shaping.SPLIT_NAME, 0.2,
+                                                   "" if m == ui.shaping.SPLIT_NAME else "reset")
+                                 for m, f in ui.finder.CANDIDATES)]
+    w.lookup_action("find-what-works").activate(None)
+    yield from until(lambda: dialogs() is not None)
+    dialog = dialogs()
+    yield 300
+    def find_widget(widget, kind, text=None):
+        child = widget.get_first_child()
+        while child is not None:
+            if isinstance(child, kind) and (text is None or getattr(child, "get_label", lambda: None)() == text):
+                return child
+            found = find_widget(child, kind, text)
+            if found is not None:
+                return found
+            child = child.get_next_sibling()
+        return None
+    entry = find_widget(dialog, ui.Adw.EntryRow)
+    entry.set_text("https://Blocked.example/page")
+    entry.emit("entry-activated")
+    use = find_widget(dialog, ui.Gtk.Button, "Use This Method")
+    yield from until(lambda: use.get_visible())
+    assert entry.get_text() == "blocked.example"
+    use.emit("clicked")
+    yield from until(lambda: w.state == ui.ON
+                     and w.running_with.method == ui.shaping.SPLIT_NAME)
 
     w._dns_blocked = True
     w._refresh_banner()
@@ -86,6 +123,7 @@ def steps():
 
     w._reset_settings()
     assert w.settings["welcomed"] and w.settings["fragment"] == 2
+    assert w.settings["method"] == ui.shaping.PIECES
     w._copy_diagnostics()
 
     w._on_toggle()

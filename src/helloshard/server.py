@@ -10,6 +10,7 @@ import time
 from helloshard.config import MAX_CONNECTIONS
 from helloshard.proxy import handle_client
 from helloshard.dns import clear_caches, validate_custom_doh_url
+from helloshard.shaping import describe
 from helloshard.linuxproxy import (
     UnrecordableProxyValue, proxy_enable, proxy_restore, recover_orphaned_proxy,
 )
@@ -142,7 +143,8 @@ class ProxyServer:
                 "A previous unclean exit was detected; your proxy settings "
                 "were already back to normal."))
 
-    def start(self, port, frag, use_doh, doh_url=None, fallback=False):
+    def start(self, port, frag, use_doh, doh_url=None, fallback=False,
+              method=0):
         """Bind 127.0.0.1:port (0 picks a free port), start serving, then
         point the current user's GNOME proxy settings at it."""
         doh_url = validate_custom_doh_url(doh_url)
@@ -175,7 +177,7 @@ class ProxyServer:
             # new one starts; the UI must not flip this one to "Stopped".
             self._unexpected_stop.clear()
             thread = threading.Thread(target=self._run,
-                                      args=(frag, use_doh, doh_url, fallback),
+                                      args=(frag, use_doh, doh_url, fallback, method),
                                       daemon=True)
             self._thread = thread
             try:
@@ -190,6 +192,8 @@ class ProxyServer:
                 f"Proxy started on 127.0.0.1:{port}  |  fragment={frag}B  "
                 f"|  DoH={'on' if use_doh else 'off'}"))
             self.started_at = time.monotonic()
+            if method:
+                self.log_q.put(("INFO", f"Method: {describe(method, frag)}"))
             if old_a:
                 self.log_q.put(("WARNING",
                     "An automatic proxy configuration was active; it has been "
@@ -264,7 +268,7 @@ class ProxyServer:
             self.log_q.put(("INFO", _MSG_STOPPED))
 
     # ── Accept loop ──────────────────────────────────────────────────────────
-    def _run(self, frag, use_doh, doh_url=None, fallback=False):
+    def _run(self, frag, use_doh, doh_url=None, fallback=False, method=0):
         sock = self._sock
         conns = self._conns
         # Cap concurrent handler threads so a connection burst can't exhaust
@@ -287,7 +291,7 @@ class ProxyServer:
                 track(client)
                 handle_client(client, use_doh, frag, self.log_q,
                               listen_port=self.port, doh_url=doh_url,
-                              fallback=fallback,
+                              fallback=fallback, shape=method,
                               track=track)
             finally:
                 conns.discard(*mine)

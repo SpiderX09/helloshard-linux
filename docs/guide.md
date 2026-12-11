@@ -8,6 +8,7 @@ Press the power button to turn the proxy on, and press it again to turn it off. 
 | --- | --- |
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Turn the proxy on or off |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search activity |
+| <kbd>Ctrl</kbd>+<kbd>T</kbd> | Find what works for a blocked site |
 | <kbd>Alt</kbd>+<kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | Home / Activity / Settings |
 | <kbd>Ctrl</kbd>+<kbd>W</kbd> | Close the window |
 | <kbd>Ctrl</kbd>+<kbd>Q</kbd> | Stop the proxy and quit |
@@ -16,7 +17,8 @@ Press the power button to turn the proxy on, and press it again to turn it off. 
 
 | Setting | Default | When to change it |
 | --- | --- | --- |
-| Fragment size | 2 bytes | Try 1 if sites stay blocked, or 4 to 8 if pages load slowly. |
+| Method | Small pieces | Use **Find what works** to pick one for you. See [Methods](#methods). |
+| Piece size | 2 bytes | For the methods that send small pieces. Smaller is harder to read, larger is faster. |
 | Port | 8881 | Only if another app already uses it. |
 | Secure DNS | On | Turn it off to use your system's DNS. |
 | Allow ordinary DNS as a backup | Off | If sites stop loading because your network blocks secure DNS. Your network can then read and alter lookups. |
@@ -26,6 +28,23 @@ Press the power button to turn the proxy on, and press it again to turn it off. 
 | Detailed activity | Off | When tracking down a problem. |
 
 You can change settings while the proxy is on. HelloShard offers to restart it when a change needs that.
+
+### Methods
+
+Each method changes only how the start of a connection is sent. The site receives exactly the same message.
+
+| Method | What it does | Speed |
+| --- | --- | --- |
+| Small pieces | Sends the first message a few bytes at a time. The 1.x behaviour. | Slower |
+| Name split | Cuts the message in two places through the site's name. | Fastest |
+| Record split | Divides the site's name between two TLS records. Gets past filters that join packets back together but read one record at a time. | Fast |
+| Record split + pieces | Both. | Slowest |
+
+### Find what works
+
+Press **Site Still Blocked?** on Home, or **Find what works** in Settings, and enter the blocked site. HelloShard connects to the site once with each method, the way your browser would, and counts a method as working only when the real site answers with a valid certificate. It then says which is fastest and offers to switch to it.
+
+It also tells you when the site is not blocked at all, when its address is blocked (no method can help), or when the network answers in the site's place. The test uses your DNS settings and sends nothing anywhere else.
 
 ### How names are looked up
 
@@ -40,7 +59,7 @@ Names that only your computer or network knows use your system's DNS instead: an
 ## Limits
 
 - **It is not a VPN.** It does not hide your IP address or add encryption.
-- **It will not beat every filter.** It helps against filters that read the site name from the first packets. It does not help when a site's IP address is blocked, or when the filter reassembles the pieces.
+- **It will not beat every filter.** It helps against filters that read the site name from the first packets. It does not help when a site's IP address is blocked, or when the filter reassembles the whole handshake. **Find what works** tells you which of these you are facing.
 - **Only apps that use the GNOME proxy settings are covered.** Some apps ignore them or have their own.
 - **HTTP/3 traffic does not pass through it.**
 - **Only Ubuntu 24.04 and 26.04 with GNOME are tested.** Avoid it where an administrator manages your proxy settings.
@@ -49,7 +68,7 @@ Rules about getting around network filters differ by place and by network. Check
 
 ## Troubleshooting
 
-**A site is still blocked.** Set the fragment size to 1, then restart the proxy and the browser. If it stays blocked, the network is probably using a method HelloShard cannot get past.
+**A site is still blocked.** Press **Site Still Blocked?** on Home and test the site. Switch to the method it suggests, then restart the browser. If nothing gets through, the result says why.
 
 **"Secure DNS cannot be reached."** Check that you are online. If other apps work, your network is blocking secure DNS. Try a custom resolver, or allow ordinary DNS as a backup if you accept that your network can read and alter lookups.
 
@@ -80,7 +99,9 @@ The folder names come from the app's earlier name. They stay the same so that up
 | `src/helloshard/ui.py`, `style.css` | The GTK interface |
 | `src/helloshard/app.py` | Startup and command-line options |
 | `src/helloshard/server.py` | The listening server and session lifecycle |
-| `src/helloshard/proxy.py` | One connection: parsing, fragmenting, relaying |
+| `src/helloshard/proxy.py` | One connection: parsing, splitting, relaying |
+| `src/helloshard/shaping.py` | The ways to split a ClientHello |
+| `src/helloshard/finder.py` | Find what works: testing each method against a site |
 | `src/helloshard/dns.py` | Name lookups and caching |
 | `src/helloshard/autostart.py`, `updates.py`, `diagnostics.py` | Turn on at login, update check, bug report details |
 | `src/helloshard/linuxproxy.py` | Reading and restoring GNOME proxy settings |
@@ -90,6 +111,6 @@ The folder names come from the app's earlier name. They stay the same so that up
 ## Making a release
 
 1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps and `CHANGELOG.md`.
-2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.0.0 && git push origin v2.0.0`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.1.0 && git push origin v2.1.0`.
 
 GitHub then tests it, builds the package and publishes the release.
