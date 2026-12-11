@@ -15,7 +15,16 @@ inside() { flatpak run --env=PYTHONPATH="$CODE" --command=python3 "$APP" -c "$1"
 mode() { gsettings get org.gnome.system.proxy mode; }
 step() { printf '\n== %s\n' "$1"; }
 expect() {      # expect WHAT ACTUAL WANTED
-    if [ "$2" != "$3" ]; then printf 'FAILED: %s is %s, not %s\n' "$1" "$2" "$3" >&2; exit 1; fi
+    if [ "$2" != "$3" ]; then
+        printf 'FAILED: %s is %s, not %s\n' "$1" "$2" "$3" >&2
+        show
+        exit 1
+    fi
+}
+show() {        # what the host and the sandbox each see
+    printf -- '-- on the host:\n'; gsettings list-recursively org.gnome.system.proxy | grep -E " (mode|host|port|enabled|autoconfig-url) "
+    printf -- '-- in the sandbox:\n'; flatpak run --command=gsettings "$APP" list-recursively org.gnome.system.proxy | grep -E " (mode|host|port|enabled|autoconfig-url) " || true
+    printf -- '-- recovery file:\n'; cat "$STATE/proxy-restore.json" 2>/dev/null || echo none
 }
 
 step "The Flatpak runs and has the right version"
@@ -23,14 +32,13 @@ version="$(sed -n 's/^Version: //p' "$ROOT/packaging/debian/control")"
 expect "version" "$(flatpak run "$APP" --version)" "HelloShard $version"
 
 step "It changes the real GNOME proxy settings, then puts them back"
-flatpak run --command=sh "$APP" -c 'echo "settings backend in the sandbox: $(gio-querymodules 2>/dev/null; ls /usr/lib/*/gio/modules 2>/dev/null | tr "\n" " ")"' || true
 gsettings set org.gnome.system.proxy mode none
 gsettings set org.gnome.system.proxy.http port 3128
 inside 'from helloshard import linuxproxy; linuxproxy.proxy_enable("127.0.0.1:8881")'
 expect "mode on the host" "$(mode)" "'manual'"
 expect "https port on the host" "$(gsettings get org.gnome.system.proxy.https port)" "8881"
 test -f "$STATE/proxy-restore.json"        # in the folder it shares with the deb
-inside 'from helloshard import linuxproxy; linuxproxy.proxy_restore()'
+inside 'from helloshard import linuxproxy; print("restore:", linuxproxy.proxy_restore())'
 expect "mode on the host" "$(mode)" "'none'"
 expect "http port on the host" "$(gsettings get org.gnome.system.proxy.http port)" "3128"
 
