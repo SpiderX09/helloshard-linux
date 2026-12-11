@@ -17,10 +17,12 @@ import traceback
 _HOME = tempfile.mkdtemp(prefix="helloshard-smoke-")
 for _name in ("CONFIG", "STATE", "DATA", "CACHE"):
     os.environ[f"XDG_{_name}_HOME"] = os.path.join(_HOME, _name.lower())
-os.environ.update(GSETTINGS_BACKEND="keyfile", XDG_CURRENT_DESKTOP="GNOME")
+os.environ.update(GSETTINGS_BACKEND="keyfile", XDG_CURRENT_DESKTOP="GNOME",
+                  LANGUAGE=os.environ.get("HELLOSHARD_TEST_LANGUAGE", "en"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import helloshard.ui as ui  # noqa: E402
+from helloshard.i18n import _  # noqa: E402
 from gi.repository import GLib  # noqa: E402
 
 ui.updates.newer_version = lambda: "9.9.9"
@@ -67,17 +69,17 @@ def steps():
     assert w.running_with.fallback is False, "ordinary DNS must be off by default"
 
     w.set_frag.set_value(5)
-    yield from until(lambda: "Restart" in banner(w))
+    yield from until(lambda: banner(w) == _("Restart the proxy to use your new settings"))
     w._banner_action()
     yield from until(lambda: w.state == ui.ON and w.running_with.fragment == 5)
 
     w.set_method.set_selected(ui.shaping.RECORDS)
     assert not w.set_frag.get_visible()
-    yield from until(lambda: "Restart" in banner(w))
+    yield from until(lambda: banner(w) == _("Restart the proxy to use your new settings"))
     w._banner_action()
     yield from until(lambda: w.state == ui.ON
                      and w.running_with.method == ui.shaping.RECORDS)
-    assert "Record split" in w.row_frag.get_subtitle()
+    assert _("Record split") in w.row_frag.get_subtitle()
 
     # Find What Works, against a site that every method reaches
     ui.finder.find = lambda name, *a, report=None, **k: [
@@ -101,7 +103,7 @@ def steps():
     entry = find_widget(dialog, ui.Adw.EntryRow)
     entry.set_text("https://Blocked.example/page")
     entry.emit("entry-activated")
-    use = find_widget(dialog, ui.Gtk.Button, "Use This Method")
+    use = find_widget(dialog, ui.Gtk.Button, _("Use This Method"))
     yield from until(lambda: use.get_visible())
     assert entry.get_text() == "blocked.example"
     use.emit("clicked")
@@ -110,12 +112,14 @@ def steps():
 
     w._dns_blocked = True
     w._refresh_banner()
-    assert "Secure DNS" in banner(w)
+    assert _("Secure DNS cannot be reached, so sites may not load") == banner(w)
     w._dns_blocked = False
 
     w._check_updates()
     yield from until(lambda: "9.9.9" in banner(w))
-    assert ("software updates" in banner(w)) == ui.updates.comes_with_system_updates()
+    assert banner(w) == (_("HelloShard {version} arrives with your next software updates")
+                         if ui.updates.comes_with_system_updates()
+                         else _("HelloShard {version} is available")).format(version="9.9.9")
 
     w.set_login.set_active(True)
     assert ui.autostart.is_enabled()

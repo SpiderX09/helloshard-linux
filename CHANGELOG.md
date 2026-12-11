@@ -6,6 +6,23 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.3.0 — 2026-12-11
+
+### New
+
+- **HelloShard speaks German.** It follows your desktop's language. The
+  German translation has not yet been checked by a native speaker; please
+  report anything that reads oddly.
+- **Translations are easy to add.** Each language is one standard `.po` file.
+  The [guide](docs/guide.md#translations) shows how.
+
+### Changed
+
+- In languages with longer words, the window opens a little wider, and the
+  page names move to the bottom bar a little sooner.
+- The activity log and diagnostics stay in English, so bug reports read the
+  same for everyone.
+
 ## 2.2.1 — 2026-12-11
 
 ### Fixed

@@ -116,14 +116,34 @@ The folder names come from the app's earlier name. They stay the same so that up
 | `src/helloshard/dns.py` | Name lookups and caching |
 | `src/helloshard/autostart.py`, `updates.py`, `diagnostics.py` | Turn on at login, update check, bug report details |
 | `src/helloshard/linuxproxy.py` | Reading and restoring GNOME proxy settings |
+| `src/helloshard/i18n.py`, `po/` | Translations |
 | `packaging/` | The Debian package and icons |
+| `packaging/translations.py` | Keeping the translation files up to date |
 | `packaging/apt/` | The apt repository: builder, signing key, sources file |
 | `tests/` | Automated tests |
+
+## Translations
+
+HelloShard follows your desktop's language. It is available in English and German. The German translation has not yet been checked by a native speaker; corrections are welcome in [Issues](https://github.com/SpiderX09/helloshard-linux/issues) or as a pull request.
+
+The activity log and **Copy diagnostics** stay in English, so bug reports read the same for everyone.
+
+Each language is one file in `src/helloshard/po/`, in the standard gettext `.po` format that editors such as Poedit and GNOME Translation Editor open. To add one, for example French:
+
+```sh
+python3 packaging/translations.py new fr          # creates src/helloshard/po/fr.po
+python3 packaging/translations.py status          # how much is translated
+python3 packaging/translations.py check           # finds mistakes; the tests run it too
+```
+
+Keep each `{placeholder}` exactly as it is, and keep the `_` in menu texts such as `_Cancel` before the letter that should be the keyboard shortcut. Texts you leave empty appear in English. To try the app in a language without changing your desktop, run `LANGUAGE=fr python3 src/run_helloshard.py`.
+
+When you change interface text in the code, run `python3 packaging/translations.py update` to refresh the template and every language file.
 
 ## Making a release
 
 1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps and `CHANGELOG.md`.
-2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.2.1 && git push origin v2.2.1`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.3.0 && git push origin v2.3.0`.
 
 GitHub then tests it, builds the package, publishes the release and updates the apt repository. The repository lives in a release named `apt`, a prerelease that is never marked latest, because networks that block GitHub Pages usually still allow GitHub release downloads. A copy also goes to GitHub Pages for 2.2.0, which pointed there. The repository is signed with the key in the `APT_SIGNING_KEY` secret. Its public half is `packaging/apt/helloshard-archive-keyring.asc`, which the package installs, and the release fails if the two do not match.
 

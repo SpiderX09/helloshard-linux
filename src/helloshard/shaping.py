@@ -9,28 +9,38 @@ from __future__ import annotations
 
 import time
 
+from helloshard.i18n import N_, _, ngettext
+
 PIECES, SPLIT_NAME, RECORDS, RECORDS_PIECES = range(4)
 
 # (title, description), indexed by method number. The order is stored in
 # settings, so new methods go at the end.
 METHODS = (
-    ("Small pieces", "Sends the start of each connection a few bytes at a time"),
-    ("Name split", "Cuts the start of each connection through the site's name. "
-                   "Fastest"),
-    ("Record split", "Divides the site's name between two TLS records. Gets past "
-                     "filters that join pieces back together"),
-    ("Record split + pieces", "Both at once. Most thorough, slowest"),
+    (N_("Small pieces"), N_("Sends the start of each connection a few bytes at a time")),
+    (N_("Name split"), N_("Cuts the start of each connection through the site's name. "
+                          "Fastest")),
+    (N_("Record split"), N_("Divides the site's name between two TLS records. Gets past "
+                            "filters that join pieces back together")),
+    (N_("Record split + pieces"), N_("Both at once. Most thorough, slowest")),
 )
 
 # Methods that use the piece size.
 USES_PIECE_SIZE = (PIECES, RECORDS_PIECES)
 
 
+def title(method):
+    return _(METHODS[method][0])
+
+
+def explanation(method):
+    return _(METHODS[method][1])
+
+
 def describe(method, frag):
-    title = METHODS[method][0]
     if method in USES_PIECE_SIZE:
-        return f"{title}, {frag} byte{'s' if frag != 1 else ''}"
-    return title
+        return ngettext("{method}, {size} byte", "{method}, {size} bytes", frag).format(
+            method=title(method), size=frag)
+    return title(method)
 
 
 def key(method, frag):
