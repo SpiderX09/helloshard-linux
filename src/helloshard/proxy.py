@@ -48,8 +48,9 @@ def _enable_keepalive(sock):
         return
 
 
-def connect_remote(host, port, use_doh, log_q, doh_url=None):
-    ip = resolve_doh(host, use_doh, log_q, custom_doh_url=doh_url)
+def connect_remote(host, port, use_doh, log_q, doh_url=None, fallback=False):
+    ip = resolve_doh(host, use_doh, log_q, custom_doh_url=doh_url,
+                     allow_fallback=fallback)
     family = socket.AF_INET6 if ":" in ip else socket.AF_INET
     sock = socket.socket(family, socket.SOCK_STREAM)
     try:
@@ -172,12 +173,12 @@ def _first_record_size(data):
     return 5 + int.from_bytes(data[3:5], "big") if len(data) >= 5 else 6
 
 
-def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None,
+def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None, fallback=False,
                    early=b"", track=None):
     remote = None
     try:
         try:
-            remote = connect_remote(host, port, use_doh, log_q, doh_url=doh_url)
+            remote = connect_remote(host, port, use_doh, log_q, doh_url=doh_url, fallback=fallback)
         except Exception as e:
             log_q.put(("ERROR", f"Could not connect to {host}:{port} -> {e}"))
             try: client.sendall(_BAD_GATEWAY)
@@ -323,7 +324,7 @@ def _body_length(headers):
     return length
 
 
-def handle_http(client, method, url, headers, use_doh, log_q, doh_url=None,
+def handle_http(client, method, url, headers, use_doh, log_q, doh_url=None, fallback=False,
                 version="HTTP/1.1", track=None):
     target = _http_target(url)
     if target is None:
@@ -343,7 +344,7 @@ def handle_http(client, method, url, headers, use_doh, log_q, doh_url=None,
     remote = None
     try:
         try:
-            remote = connect_remote(host, port, use_doh, log_q, doh_url=doh_url)
+            remote = connect_remote(host, port, use_doh, log_q, doh_url=doh_url, fallback=fallback)
         except Exception as e:
             # Surface an unreachable/unresolvable target as a defined 502,
             # exactly as the CONNECT path does — never a silent client drop.
@@ -389,7 +390,7 @@ def _refuse_loop(client, log_q):
     except OSError: pass
 
 
-def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None,
+def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None, fallback=False,
                   track=None):
     """Serve one client connection and refuse loops back to our own port."""
     try:
@@ -443,7 +444,7 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None,
                 return
             log_q.put(("INFO", f"CONNECT  {host}:{port}"))
             handle_connect(client, host, port, use_doh, frag, log_q,
-                           doh_url=doh_url, early=body, track=track)
+                           doh_url=doh_url, fallback=fallback, early=body, track=track)
         else:
             target = _http_target(url)
             if target is None:
@@ -454,7 +455,7 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None,
                 return
             log_q.put(("INFO", f"{method}  {url[:80]}"))
             handle_http(client, method, url, rh + body, use_doh, log_q,
-                        doh_url=doh_url, version=version, track=track)
+                        doh_url=doh_url, fallback=fallback, version=version, track=track)
     except Exception as e:
         log_q.put(("DEBUG", f"handle_client: {e}"))
     finally:

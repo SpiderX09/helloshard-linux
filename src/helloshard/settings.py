@@ -10,6 +10,9 @@ _FIELDS = {
     "fragment": (2, FRAGMENT_MIN, FRAGMENT_MAX),
     "no_doh": (False, 0, 1),
     "verbose": (False, 0, 1),
+    "dns_fallback": (False, 0, 1),     # ordinary DNS when secure DNS fails
+    "check_updates": (True, 0, 1),
+    "welcomed": (False, 0, 1),
 }
 
 

@@ -1,4 +1,4 @@
-"""Keep the upstream engine and Linux package versions easy to distinguish."""
+"""Keep the version number the same everywhere it appears."""
 from __future__ import annotations
 
 import os
@@ -26,18 +26,13 @@ def _package_version():
     return match.group(1)
 
 
-def test_upstream_engine_version_remains_semantic():
-    assert re.fullmatch(r"\d+\.\d+\.\d+", helloshard.__version__)
-    assert helloshard.__version__ == "1.2.1"
-
-
 def test_linux_package_version_is_current_everywhere():
     version = _package_version()
-    assert version == helloshard.PACKAGE_VERSION
+    assert version == helloshard.__version__
     filename = f"helloshard-linux_{version}_all.deb"
     assert filename in _read("README.md")
     changelog = _read("CHANGELOG.md")
-    releases = re.findall(r"^## (\d+\.\d+\.\d+\+linux\d+)\b", changelog, re.MULTILINE)
+    releases = re.findall(r"^## (\d+\.\d+\.\d+(?:\+linux\d+)?) ", changelog, re.MULTILINE)
     assert releases and releases[0] == version
 
 
@@ -49,7 +44,7 @@ def test_app_icon_is_bundled_as_a_transparent_256px_png():
     assert data[25] == 6  # PNG truecolor with alpha channel.
 
 
-def test_doh_requests_identify_the_upstream_engine_version(monkeypatch):
+def test_doh_requests_identify_the_app_version(monkeypatch):
     assert dns._DOH_USER_AGENT == "Mozilla/5.0 HelloShard/" + helloshard.__version__
     sent = []
 

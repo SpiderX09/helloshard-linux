@@ -122,10 +122,12 @@ _doh_retry_at: "dict[str, float]" = {}
 def clear_caches():
     """Forget every answer and server failure. Called when a session starts,
     since the network may have changed since the last one."""
+    global _doh_failures
     with _dns_lock:
         _dns_cache.clear()
         _dns_neg_cache.clear()
         _doh_retry_at.clear()
+        _doh_failures = 0
 
 
 def _doh_mark(server, ok):
@@ -139,6 +141,26 @@ def _doh_mark(server, ok):
 def _doh_demoted(server):
     with _dns_lock:
         return time.monotonic() < _doh_retry_at.get(server, 0.0)
+
+
+# Secure lookups that failed in a row, for the interface to warn about.
+_doh_failures = 0
+
+
+def secure_dns_failures():
+    return _doh_failures
+
+
+def _note_doh(ok):
+    global _doh_failures
+    with _dns_lock:
+        _doh_failures = 0 if ok else _doh_failures + 1
+
+
+def _secure_dns_error(hostname):
+    return socket.gaierror(
+        getattr(socket, "EAI_AGAIN", -3),
+        f"secure DNS unavailable for {hostname}; no other DNS was used")
 
 
 # ── Local names ───────────────────────────────────────────────────────────────
@@ -832,6 +854,7 @@ def _doh_lookup(hostname, qtype_name, qtype_num, log_q, deadline=None,
                 ip, ttl = data
                 log_q.put(("DEBUG",
                            f"DoH  {hostname} {qtype_name} -> {ip}  [{srv}]"))
+                _note_doh(True)
                 return _DNS_OK, (ip, max(int(ttl), 30))
             if outcome == _DNS_NXDOMAIN or outcome == _DNS_NODATA:
                 # Authoritative negative over authenticated TLS — trustworthy,
@@ -840,6 +863,7 @@ def _doh_lookup(hostname, qtype_name, qtype_num, log_q, deadline=None,
                 log_q.put(("DEBUG",
                            f"DoH  {hostname} {qtype_name}: {label} "
                            f"(authoritative)  [{srv}]"))
+                _note_doh(True)
                 return outcome, data
             continue  # transport-level failure from this server — try next
         except ssl.SSLCertVerificationError as e:
@@ -868,10 +892,12 @@ def _doh_lookup(hostname, qtype_name, qtype_num, log_q, deadline=None,
             log_q.put(("DEBUG",
                        f"All DoH servers exhausted for {hostname} "
                        f"({qtype_name}): {last_err}"))
+    _note_doh(False)
     return _DNS_TRANSPORT_FAIL, None
 
 
-def resolve_doh(hostname, use_doh, log_q, custom_doh_url=None):
+def resolve_doh(hostname, use_doh, log_q, custom_doh_url=None,
+                allow_fallback=False):
     """Resolve `hostname` to a single reachable IP for an outbound connection.
 
     Delegates the resolution chain to `_resolve_name`, then applies the
@@ -890,7 +916,8 @@ def resolve_doh(hostname, use_doh, log_q, custom_doh_url=None):
             return listed
         if _is_local_name(hostname):
             return _system_lookup(hostname)
-    ip = _resolve_shared(hostname, use_doh, log_q, custom_doh_url)
+    ip = _resolve_shared(hostname, use_doh, log_q, custom_doh_url,
+                         allow_fallback)
     return _routable_or_raise(hostname, ip, log_q)
 
 
@@ -898,10 +925,11 @@ _inflight: "dict[tuple, Future]" = {}
 _inflight_lock = threading.Lock()
 
 
-def _resolve_shared(hostname, use_doh, log_q, custom_doh_url):
+def _resolve_shared(hostname, use_doh, log_q, custom_doh_url,
+                    allow_fallback=False):
     """Run one lookup per name at a time. A page opening many connections to
     one host shares a single lookup, including its failure."""
-    key = (hostname, use_doh, custom_doh_url)
+    key = (hostname, use_doh, custom_doh_url, allow_fallback)
     with _inflight_lock:
         pending = _inflight.get(key)
         leader = pending is None
@@ -911,7 +939,8 @@ def _resolve_shared(hostname, use_doh, log_q, custom_doh_url):
         return pending.result()
     try:
         ip = _resolve_name(hostname, use_doh, log_q,
-                           custom_doh_url=custom_doh_url)
+                           custom_doh_url=custom_doh_url,
+                           allow_fallback=allow_fallback)
     except BaseException as exc:
         pending.set_exception(exc)
         raise
@@ -923,8 +952,11 @@ def _resolve_shared(hostname, use_doh, log_q, custom_doh_url):
             _inflight.pop(key, None)
 
 
-def _resolve_name(hostname, use_doh, log_q, custom_doh_url=None):
-    """DoH → public UDP → public TCP → AAAA → system DNS. Prefers IPv4;
+def _resolve_name(hostname, use_doh, log_q, custom_doh_url=None,
+                  allow_fallback=False):
+    """DoH only, unless `allow_fallback` adds ordinary DNS behind it:
+
+    DoH → public UDP → public TCP → AAAA → system DNS. Prefers IPv4;
     falls back to IPv6 for hosts that publish only AAAA.
 
     DoH answers arrive over verified TLS, so an authoritative negative from
@@ -984,7 +1016,8 @@ def _resolve_name(hostname, use_doh, log_q, custom_doh_url=None):
     deadline = time.monotonic() + RESOLVE_BUDGET
     # The A-side DoH pass gets at most half the budget, so a silently
     # dropped DoH path always leaves room for the UDP/TCP bypass stages.
-    a_deadline = time.monotonic() + RESOLVE_BUDGET / 2
+    a_deadline = (time.monotonic() + RESOLVE_BUDGET / 2 if allow_fallback
+                  else deadline)
 
     # 1) DoH A — fragmented ClientHello to bypass DPI on resolver IPs.
     a_outcome, a_data = _doh_lookup(hostname, "A", _DNS_TYPE_A, log_q,
@@ -1005,6 +1038,10 @@ def _resolve_name(hostname, use_doh, log_q, custom_doh_url=None):
         # The name exists but has no IPv4 — asking UDP/TCP for an A record
         # is pointless; go straight to the AAAA path.
         log_q.put(("DEBUG", f"DoH NODATA for {hostname} (A) — skipping to AAAA"))
+    elif not allow_fallback:
+        # Ordinary DNS is readable by the network, so it is never used
+        # unless the user chose to allow it.
+        raise _secure_dns_error(hostname)
     else:
         log_q.put(("WARNING",
                    f"All DoH servers failed ({hostname}): no A record  "
@@ -1047,6 +1084,8 @@ def _resolve_name(hostname, use_doh, log_q, custom_doh_url=None):
         _neg_cache_put(cache_key, "noaddr", min(a_data, aaaa_data))
         log_q.put(("DEBUG", f"DoH NODATA for {hostname} (A and AAAA) — no usable address"))
         raise _negative_error(hostname, "noaddr")
+    if not allow_fallback:
+        raise _secure_dns_error(hostname)
     # An AAAA NODATA while the A pass transport-failed is NOT conclusive —
     # the A side was never authoritatively answered — so keep falling back.
     udp_aaaa = _resolve_via_public_udp(hostname, log_q, qtype=_DNS_TYPE_AAAA,

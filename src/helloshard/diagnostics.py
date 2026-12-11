@@ -1,0 +1,66 @@
+"""A problem report that is safe to post in public.
+
+It never contains a site name, an address, or the custom resolver's URL: only
+versions, plain settings, and how often each kind of problem happened.
+"""
+from __future__ import annotations
+
+import os
+import platform
+
+from helloshard import __version__
+
+# (text found in an activity line, the kind of problem it stands for)
+_KINDS = (
+    ("secure DNS unavailable", "secure DNS unavailable"),
+    ("Secure DNS unavailable", "secure DNS unavailable"),
+    ("custom DoH endpoint failed", "secure DNS unavailable"),
+    ("certificate verification failed", "DNS certificate rejected"),
+    ("ublic DNS un", "public DNS unavailable"),
+    ("host does not exist", "site does not exist"),
+    ("NXDOMAIN", "site does not exist"),
+    ("no IPv4/IPv6 address", "site has no address"),
+    ("Could not reach", "site unreachable"),
+    ("Could not connect", "site unreachable"),
+    ("Could not start", "start failed"),
+    ("Could not restore", "restore failed"),
+    ("stopped unexpectedly", "stopped unexpectedly"),
+    ("Connection limit", "connection limit reached"),
+)
+
+
+def classify(text):
+    for needle, kind in _KINDS:
+        if needle in text:
+            return kind
+    return "other"
+
+
+def _distribution():
+    try:
+        return platform.freedesktop_os_release().get("PRETTY_NAME", "unknown")
+    except OSError:
+        return "unknown"
+
+
+def report(settings, custom_resolver, running, total, problems, toolkit):
+    """`problems` maps each kind to its count."""
+    def onoff(value):
+        return "on" if value else "off"
+
+    lines = [
+        f"HelloShard: {__version__}",
+        f"System: {_distribution()}",
+        f"Desktop: {os.environ.get('XDG_CURRENT_DESKTOP', 'unknown')}"
+        f" ({os.environ.get('XDG_SESSION_TYPE', 'unknown')})",
+        f"Python: {platform.python_version()}, {toolkit}",
+        f"Proxy: {onoff(running)}, {total} connections",
+        f"Fragment size: {settings['fragment']}",
+        f"Default port: {'yes' if settings['port'] == 8881 else 'no'}",
+        f"Secure DNS: {onoff(not settings['no_doh'])}",
+        f"Ordinary DNS as backup: {onoff(settings['dns_fallback'])}",
+        f"Custom resolver: {'yes' if custom_resolver else 'no'}",
+        "Problems: " + (", ".join(f"{kind} ×{count}" for kind, count
+                                  in sorted(problems.items())) or "none"),
+    ]
+    return "\n".join(lines)

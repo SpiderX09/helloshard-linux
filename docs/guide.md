@@ -19,18 +19,23 @@ Press the power button to turn the proxy on, and press it again to turn it off. 
 | Fragment size | 2 bytes | Try 1 if sites stay blocked, or 4 to 8 if pages load slowly. |
 | Port | 8881 | Only if another app already uses it. |
 | Secure DNS | On | Turn it off to use your system's DNS. |
+| Allow ordinary DNS as a backup | Off | If sites stop loading because your network blocks secure DNS. Your network can then read and alter lookups. |
 | Custom resolver URL | Empty | To use your own DNS-over-HTTPS service, such as `https://dns.nextdns.io/your-profile-id`. |
+| Turn on at login | Off | To start the proxy in the background when you log in. |
+| Check for updates | On | Turn it off to stop the daily request to GitHub for the latest version number. |
 | Detailed activity | Off | When tracking down a problem. |
 
 You can change settings while the proxy is on. HelloShard offers to restart it when a change needs that.
 
 ### How names are looked up
 
-With secure DNS on, HelloShard tries its built-in DNS-over-HTTPS servers, then public DNS, then your system's DNS.
+With secure DNS on, HelloShard tries its built-in DNS-over-HTTPS servers in turn. If all of them fail, the site does not load. It uses ordinary DNS, which your network can read and alter, only if you turn on **Allow ordinary DNS as a backup**.
+
+Your network can still see the IP addresses you connect to.
 
 A **custom resolver** is used on its own. If it fails, the lookup fails rather than fall back to another service. Finding the resolver itself uses your system's DNS.
 
-Names that only your computer or network knows always use your system's DNS: anything in `/etc/hosts`, single-word names, and endings such as `.local` and `.lan`.
+Names that only your computer or network knows use your system's DNS instead: anything in `/etc/hosts`, single-word names, and endings such as `.local` and `.lan`.
 
 ## Limits
 
@@ -38,13 +43,15 @@ Names that only your computer or network knows always use your system's DNS: any
 - **It will not beat every filter.** It helps against filters that read the site name from the first packets. It does not help when a site's IP address is blocked, or when the filter reassembles the pieces.
 - **Only apps that use the GNOME proxy settings are covered.** Some apps ignore them or have their own.
 - **HTTP/3 traffic does not pass through it.**
-- **Only Ubuntu 26.04 with GNOME has been tested.** Avoid it where an administrator manages your proxy settings.
+- **Only Ubuntu 24.04 and 26.04 with GNOME are tested.** Avoid it where an administrator manages your proxy settings.
 
 Rules about getting around network filters differ by place and by network. Check the ones that apply to you.
 
 ## Troubleshooting
 
 **A site is still blocked.** Set the fragment size to 1, then restart the proxy and the browser. If it stays blocked, the network is probably using a method HelloShard cannot get past.
+
+**"Secure DNS cannot be reached."** Check that you are online. If other apps work, your network is blocking secure DNS. Try a custom resolver, or allow ordinary DNS as a backup if you accept that your network can read and alter lookups.
 
 **"Port is already in use."** Choose another port in Settings, such as 8882.
 
@@ -61,6 +68,7 @@ The package also adds a login task that restores the old values after a crash or
 | Location | Contents |
 | --- | --- |
 | `~/.config/sniper/` | Your settings |
+| `~/.config/autostart/` | The login entry, if **Turn on at login** is on |
 | `~/.local/state/sniper/` | Proxy values to restore |
 
 The folder names come from the app's earlier name. They stay the same so that upgrades keep your settings.
@@ -74,6 +82,14 @@ The folder names come from the app's earlier name. They stay the same so that up
 | `src/helloshard/server.py` | The listening server and session lifecycle |
 | `src/helloshard/proxy.py` | One connection: parsing, fragmenting, relaying |
 | `src/helloshard/dns.py` | Name lookups and caching |
+| `src/helloshard/autostart.py`, `updates.py`, `diagnostics.py` | Turn on at login, update check, bug report details |
 | `src/helloshard/linuxproxy.py` | Reading and restoring GNOME proxy settings |
 | `packaging/` | The Debian package and icons |
 | `tests/` | Automated tests |
+
+## Making a release
+
+1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps and `CHANGELOG.md`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.0.0 && git push origin v2.0.0`.
+
+GitHub then tests it, builds the package and publishes the release.

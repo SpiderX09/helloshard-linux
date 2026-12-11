@@ -6,6 +6,29 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.0.0 — 2026-12-11
+
+### Privacy
+
+- **Secure DNS no longer falls back to ordinary DNS by itself.** When every
+  secure server failed, HelloShard used to look sites up over ordinary DNS,
+  which your network can read and alter. Sites now fail to load instead, with a
+  clear message. To get the old behaviour back, turn on **Allow ordinary DNS as
+  a backup** in Settings.
+
+### New
+
+- Support Ubuntu 24.04 as well as 26.04.
+- Turn on at login, starting the proxy in the background.
+- Say when a new version is available. The check can be turned off.
+- Copy diagnostics for a bug report, without any sites you visited.
+- A welcome screen that explains what HelloShard does and does not do.
+
+### Changed
+
+- Use HelloShard's own version numbers, starting at 2.0.0.
+- Test every change automatically on both Ubuntu versions.
+
 ## 1.2.1+linux15 — 2026-12-11
 
 ### New interface

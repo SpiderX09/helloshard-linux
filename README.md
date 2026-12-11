@@ -8,7 +8,7 @@
 
 [![Latest release](https://img.shields.io/github/v/release/SpiderX09/helloshard-linux?label=release&color=6969bd)](https://github.com/SpiderX09/helloshard-linux/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-6969bd)](LICENSE)
-![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu-26.04-fa675a)
+![Ubuntu 24.04 and 26.04](https://img.shields.io/badge/Ubuntu-24.04_|_26.04-fa675a)
 ![GTK 4](https://img.shields.io/badge/GTK_4-libadwaita-fa675a)
 
 [**Download**](https://github.com/SpiderX09/helloshard-linux/releases/latest) · [Guide](docs/guide.md) · [Changelog](CHANGELOG.md)
@@ -24,17 +24,17 @@
 
 When you open a secure site, your browser first sends a *ClientHello* message that names the site in readable text. Some networks look for that name and block the connection.
 
-HelloShard runs a small proxy on your own computer that sends the message in tiny pieces, so simple filters never see the whole name. It can also look up sites over encrypted DNS, so the network cannot see or alter the answers.
+HelloShard runs a small proxy on your own computer that sends the message in tiny pieces, so simple filters never see the whole name. It also looks up sites over encrypted DNS, so the network cannot read or alter those lookups.
 
 **It is not a VPN.** It does not hide your IP address or add encryption to your traffic, and it will not get past every filter. See [what it can and cannot do](docs/guide.md#limits).
 
 ## Features
 
 - **One button.** Turns the proxy on for your whole GNOME session, and puts your old settings back when you turn it off, log out, or recover from a crash.
-- **Secure DNS.** Encrypted lookups that move to another server when one is blocked, or use your own resolver, such as NextDNS.
+- **Secure DNS.** Encrypted lookups that move to another server when one is blocked. They never fall back to ordinary DNS unless you allow it. You can also use your own resolver, such as NextDNS.
 - **Live activity.** See and search every connection as it happens.
 - **Feels native.** GTK 4 and libadwaita, light and dark themes, keyboard shortcuts, and narrow windows.
-- **No root, no account, no tracking.** It runs as you and keeps its settings on your computer.
+- **No root, no account, no tracking.** It runs as you and keeps its settings on your computer. The only request it makes for itself is a daily update check, which you can turn off.
 
 | Activity | Settings |
 | :---: | :---: |
@@ -42,10 +42,10 @@ HelloShard runs a small proxy on your own computer that sends the message in tin
 
 ## Install
 
-You need Ubuntu 26.04 with GNOME. Download `helloshard-linux_1.2.1+linux15_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
+You need Ubuntu 24.04 or 26.04 with GNOME. Download `helloshard-linux_2.0.0_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
 
 ```sh
-sudo apt install "$HOME/Downloads/helloshard-linux_1.2.1+linux15_all.deb"
+sudo apt install "$HOME/Downloads/helloshard-linux_2.0.0_all.deb"
 ```
 
 Open **HelloShard** from your apps and press the power button. To remove it:
