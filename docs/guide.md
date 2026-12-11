@@ -44,7 +44,7 @@ Each method changes only how the start of a connection is sent. The site receive
 
 Press **Site Still Blocked?** on Home, or **Find what works** in Settings, and enter the blocked site. HelloShard connects to the site once with each method, the way your browser would, and counts a method as working only when the real site answers with a valid certificate. It then says which is fastest and offers to switch to it.
 
-It also tries the site the way your browser would without HelloShard, using your network's own DNS. So it can tell you when the site is not blocked at all, when only your network's DNS blocks it (secure DNS alone is then enough), when its address is blocked (no method can help), or when the network answers in the site's place. The test uses your DNS settings and sends nothing anywhere else.
+It also tries the site the way your browser would without HelloShard, using your network's own DNS (**Without HelloShard**), and with HelloShard's secure DNS but no splitting (**Secure DNS only**). So it can tell you when the site is not blocked at all, when only your network's DNS blocks it (secure DNS alone is then enough), when its address is blocked (no method can help), or when the network answers in the site's place. The test uses your DNS settings and sends nothing anywhere else.
 
 ### How names are looked up
 
@@ -111,6 +111,6 @@ The folder names come from the app's earlier name. They stay the same so that up
 ## Making a release
 
 1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps and `CHANGELOG.md`.
-2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.1.1 && git push origin v2.1.1`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.1.2 && git push origin v2.1.2`.
 
 GitHub then tests it, builds the package and publishes the release.

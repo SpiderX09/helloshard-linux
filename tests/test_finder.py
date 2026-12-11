@@ -241,6 +241,9 @@ def test_a_site_the_networks_dns_will_not_find_needs_no_splitting(certificate):
 def test_without_secure_dns_the_route_without_helloshard_is_not_tried_twice():
     assert finder.candidates(False) == finder.CANDIDATES
     assert finder.candidates(True)[0] == (finder.ORDINARY, 0)
+    assert finder.label(finder.DIRECT, 0) == "Secure DNS only"
+    assert finder.label(finder.DIRECT, 0, use_doh=False) == "Without HelloShard"
+    assert finder.label(finder.ORDINARY, 0) == "Without HelloShard"
 
 
 def test_the_proxy_uses_the_chosen_method(certificate):
