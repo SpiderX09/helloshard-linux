@@ -50,7 +50,9 @@ jobs:
         with:
           manifest-path: packaging/flatpak/io.github.SpiderX09.HelloShard.yml
           bundle: helloshard.flatpak
-          cache-key: flatpak-builder-${{ github.sha }}
+          # A restored cache can break the SDK update ("Invalid cross-device
+          # link"), and the build takes well under a minute without one.
+          cache: false
           upload-artifact: false
       - uses: actions/upload-artifact@v4
         with:
