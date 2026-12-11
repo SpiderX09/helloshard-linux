@@ -10,7 +10,8 @@ APP=io.github.SpiderX09.HelloShard
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 export XDG_CURRENT_DESKTOP=GNOME
 STATE="$HOME/.local/state/sniper"
-inside() { flatpak run --command=python3 "$APP" -c "$1"; }
+CODE=/app/lib/helloshard-linux/src
+inside() { flatpak run --env=PYTHONPATH="$CODE" --command=python3 "$APP" -c "$1"; }
 mode() { gsettings get org.gnome.system.proxy mode; }
 step() { printf '\n== %s\n' "$1"; }
 
@@ -37,13 +38,14 @@ test "$(mode)" = "'none'"
 test ! -e "$STATE/proxy-restore.json"
 
 step "It shares one lock with the deb, so the two never run at once"
-PYTHONPATH="$ROOT/src" python3 - "$APP" <<'PY' &
+PYTHONPATH="$ROOT/src" python3 - "$APP" "$CODE" <<'PY' &
 import subprocess, sys
 from helloshard import linuxproxy
 assert linuxproxy.acquire_app_lock()
 code = ("from helloshard import linuxproxy; "
         "raise SystemExit(0 if linuxproxy.acquire_app_lock() is False else 1)")
-result = subprocess.run(["flatpak", "run", "--command=python3", sys.argv[1], "-c", code])
+result = subprocess.run(["flatpak", "run", f"--env=PYTHONPATH={sys.argv[2]}",
+                         "--command=python3", sys.argv[1], "-c", code])
 raise SystemExit(result.returncode)
 PY
 wait $!
@@ -56,7 +58,7 @@ step "The interface works inside the sandbox, in English and in German"
 for language in en de; do
     xvfb-run -a flatpak run --env=GSK_RENDERER=cairo \
         --env=HELLOSHARD_TEST_LANGUAGE="$language" \
-        --env=HELLOSHARD_TEST_SRC=/app/lib/helloshard-linux/src \
+        --env=HELLOSHARD_TEST_SRC="$CODE" \
         --filesystem="$ROOT/tests:ro" --command=python3 "$APP" "$ROOT/tests/ui_smoke.py"
 done
 
