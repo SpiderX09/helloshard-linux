@@ -1,6 +1,6 @@
-"""HelloShard shared proxy engine and desktop application."""
+"""HelloShard proxy engine and desktop application."""
 from __future__ import annotations
 
-__version__ = "1.2.1"                  # upstream proxy engine
-PACKAGE_VERSION = "1.2.1+linux15"      # this Linux application
+__version__ = "2.0.0"
 APP_ID = "io.github.SpiderX09.HelloShard"
+REPOSITORY = "https://github.com/SpiderX09/helloshard-linux"

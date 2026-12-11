@@ -142,7 +142,7 @@ class ProxyServer:
                 "A previous unclean exit was detected; your proxy settings "
                 "were already back to normal."))
 
-    def start(self, port, frag, use_doh, doh_url=None):
+    def start(self, port, frag, use_doh, doh_url=None, fallback=False):
         """Bind 127.0.0.1:port (0 picks a free port), start serving, then
         point the current user's GNOME proxy settings at it."""
         doh_url = validate_custom_doh_url(doh_url)
@@ -175,7 +175,7 @@ class ProxyServer:
             # new one starts; the UI must not flip this one to "Stopped".
             self._unexpected_stop.clear()
             thread = threading.Thread(target=self._run,
-                                      args=(frag, use_doh, doh_url),
+                                      args=(frag, use_doh, doh_url, fallback),
                                       daemon=True)
             self._thread = thread
             try:
@@ -264,7 +264,7 @@ class ProxyServer:
             self.log_q.put(("INFO", _MSG_STOPPED))
 
     # ── Accept loop ──────────────────────────────────────────────────────────
-    def _run(self, frag, use_doh, doh_url=None):
+    def _run(self, frag, use_doh, doh_url=None, fallback=False):
         sock = self._sock
         conns = self._conns
         # Cap concurrent handler threads so a connection burst can't exhaust
@@ -287,6 +287,7 @@ class ProxyServer:
                 track(client)
                 handle_client(client, use_doh, frag, self.log_q,
                               listen_port=self.port, doh_url=doh_url,
+                              fallback=fallback,
                               track=track)
             finally:
                 conns.discard(*mine)

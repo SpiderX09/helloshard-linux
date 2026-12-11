@@ -1,10 +1,10 @@
 Package: helloshard-linux
-Version: 1.2.1+linux15
+Version: 2.0.0
 Section: net
 Priority: optional
 Architecture: all
 Maintainer: SpiderX09 <229535700+SpiderX09@users.noreply.github.com>
-Depends: python3, python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.6), libglib2.0-bin
+Depends: python3, python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.5), libglib2.0-bin
 Conflicts: sniper-linux
 Replaces: sniper-linux
 Homepage: https://github.com/SpiderX09/helloshard-linux

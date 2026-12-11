@@ -23,6 +23,7 @@ _RX_UDP_FAIL    = re.compile(r"^Public DNS unavailable for (?P<host>\S+)\s+->\s+
 # error, so these two must be tried BEFORE _RX_NOCON (they share its prefix).
 _RX_NOCON_NX     = re.compile(r"^Could not connect to (?P<host>\S+):(?P<port>\d+)\s+->\s+.*NXDOMAIN")
 _RX_NOCON_NOADDR = re.compile(r"^Could not connect to (?P<host>\S+):(?P<port>\d+)\s+->\s+.*no usable address")
+_RX_NOCON_DNS = re.compile(r"^Could not connect to (?P<host>\S+):(?P<port>\d+)\s+->\s+.*(secure DNS unavailable|custom DoH endpoint failed)")
 _RX_NOCON   = re.compile(r"^Could not connect to (?P<host>\S+):(?P<port>\d+)\s+->")
 _RX_HTTPERR = re.compile(r"^HTTP relay error:")
 _RX_BADPORT = re.compile(r"^Bad port in URL:")
@@ -99,6 +100,10 @@ def friendly_format(level, msg):
     m = _RX_NOCON_NOADDR.match(msg)
     if m:
         return ("WARNING", f"{m['host']} — no IPv4/IPv6 address")
+
+    m = _RX_NOCON_DNS.match(msg)
+    if m:
+        return ("WARNING", f"{m['host']} — secure DNS unavailable")
 
     m = _RX_NOCON.match(msg)
     if m:

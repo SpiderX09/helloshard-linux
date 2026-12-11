@@ -1,0 +1,23 @@
+name: Something is not working
+description: A bug, a crash, or a site that stays blocked
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This report is public.** Leave out anything private, such as your real name, your location, or sites you do not want linked to your account.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: In HelloShard, open Settings and choose Copy diagnostics. It contains no site names.
+      render: text
+    validations:
+      required: true

@@ -1,0 +1,33 @@
+name: Release
+# Push a tag such as v2.0.0 to test, build and publish that version.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the package version
+        run: |
+          version="$(sed -n 's/^Version: //p' packaging/debian/control)"
+          test "v$version" = "$GITHUB_REF_NAME"
+      - name: Build and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash packaging/build-deb.sh
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="## $version " 'index($0, v) == 1 {on=1; next} /^## / {on=0} on' \
+            CHANGELOG.md > notes.md
+          test -s notes.md
+          printf '\nSHA-256: `%s`\n' "$(sha256sum dist/*.deb | cut -d" " -f1)" >> notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.deb --verify-tag \
+            --title "HelloShard $version" --notes-file notes.md

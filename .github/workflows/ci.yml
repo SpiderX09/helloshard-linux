@@ -1,0 +1,35 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Ubuntu ${{ matrix.ubuntu }}
+    runs-on: ubuntu-latest
+    container: ubuntu:${{ matrix.ubuntu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ["24.04", "26.04"]
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 python3-pytest \
+            xvfb xauth dbus adwaita-icon-theme gsettings-desktop-schemas
+      - name: Build and install the package
+        run: |
+          bash packaging/build-deb.sh
+          apt-get install -y --no-install-recommends ./dist/*.deb
+          helloshard --version
+      - name: Unit tests
+        run: python3 -m pytest
+      - name: Interface test
+        run: GSK_RENDERER=cairo dbus-run-session -- xvfb-run -a python3 tests/ui_smoke.py
