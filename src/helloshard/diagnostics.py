@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import os
 import platform
+from pathlib import Path
 
-from helloshard import __version__
+from helloshard import __version__, in_flatpak
 
 # (text found in an activity line, the kind of problem it stands for)
 _KINDS = (
@@ -37,10 +38,27 @@ def classify(text):
 
 
 def _distribution():
-    try:
-        return platform.freedesktop_os_release().get("PRETTY_NAME", "unknown")
-    except OSError:
-        return "unknown"
+    # Inside the Flatpak, /etc/os-release describes the runtime, not the system.
+    paths = ("/run/host/os-release",) if in_flatpak() else ("/etc/os-release",
+                                                            "/usr/lib/os-release")
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as release:
+                for line in release:
+                    key, _sep, value = line.strip().partition("=")
+                    if key == "PRETTY_NAME":
+                        return value.strip('"\'')
+        except OSError:
+            continue
+    return "unknown"
+
+
+def _package():
+    if in_flatpak():
+        return "Flatpak"
+    if str(Path(__file__)).startswith("/usr/lib/helloshard-linux/"):
+        return "deb"
+    return "source"
 
 
 def report(settings, custom_resolver, running, total, problems, toolkit):
@@ -49,7 +67,7 @@ def report(settings, custom_resolver, running, total, problems, toolkit):
         return "on" if value else "off"
 
     lines = [
-        f"HelloShard: {__version__}",
+        f"HelloShard: {__version__} ({_package()})",
         f"System: {_distribution()}",
         f"Desktop: {os.environ.get('XDG_CURRENT_DESKTOP', 'unknown')}"
         f" ({os.environ.get('XDG_SESSION_TYPE', 'unknown')})",

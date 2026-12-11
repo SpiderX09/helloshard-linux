@@ -1,6 +1,13 @@
 """HelloShard proxy engine and desktop application."""
 from __future__ import annotations
 
-__version__ = "2.3.0"
+import os
+
+__version__ = "2.4.0"
 APP_ID = "io.github.SpiderX09.HelloShard"
 REPOSITORY = "https://github.com/SpiderX09/helloshard-linux"
+
+
+def in_flatpak():
+    """True inside the Flatpak sandbox."""
+    return os.path.exists("/.flatpak-info")

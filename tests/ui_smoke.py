@@ -19,7 +19,9 @@ for _name in ("CONFIG", "STATE", "DATA", "CACHE"):
     os.environ[f"XDG_{_name}_HOME"] = os.path.join(_HOME, _name.lower())
 os.environ.update(GSETTINGS_BACKEND="keyfile", XDG_CURRENT_DESKTOP="GNOME",
                   LANGUAGE=os.environ.get("HELLOSHARD_TEST_LANGUAGE", "en"))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+# HELLOSHARD_TEST_SRC tests an installed copy, such as the one in the Flatpak.
+sys.path.insert(0, os.environ.get("HELLOSHARD_TEST_SRC")
+                or os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import helloshard.ui as ui  # noqa: E402
 from helloshard.i18n import _  # noqa: E402

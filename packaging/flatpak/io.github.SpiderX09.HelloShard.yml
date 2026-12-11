@@ -1,0 +1,67 @@
+# Builds HelloShard as a Flatpak from this checkout:
+#   flatpak-builder --user --install --force-clean build packaging/flatpak/io.github.SpiderX09.HelloShard.yml
+id: io.github.SpiderX09.HelloShard
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: helloshard
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # The proxy itself, and secure DNS.
+  - --share=network
+  # The app's purpose is pointing GNOME's proxy setting at itself and back,
+  # which needs the user's real settings rather than a private copy. The
+  # launcher links the app's dconf folder to the shared one.
+  - --filesystem=xdg-run/dconf
+  - --filesystem=~/.config/dconf:ro
+  - --talk-name=ca.desrt.dconf
+  # The runtime has no dconf settings module, so the app brings its own
+  # (below). Without it, settings would go to a private copy in the sandbox.
+  - --env=GIO_EXTRA_MODULES=/app/lib/gio/modules
+  - --env=GSETTINGS_BACKEND=dconf
+  # Shared with the deb: one lock, so the two never run at once, and one
+  # file of settings to put back after a crash.
+  - --filesystem=~/.local/state/sniper:create
+modules:
+  - name: dconf
+    buildsystem: meson
+    config-opts:
+      - -Dbash_completion=false
+      - -Dman=false
+      - -Dvapi=false
+    cleanup:
+      - /bin
+      - /include
+      - /lib/pkgconfig
+      - /libexec
+      - /share/dbus-1
+    sources:
+      - type: archive
+        url: https://download.gnome.org/sources/dconf/51/dconf-51.0.tar.xz
+        sha256: e65c1b7867f836faad9f9ee04acf5c5a6cae2bbc784833fe093207e0cb590248
+  - name: helloshard
+    buildsystem: simple
+    build-commands:
+      - install -d /app/lib/helloshard-linux/packaging
+      - cp -r src /app/lib/helloshard-linux/src
+      - find /app/lib/helloshard-linux/src -name __pycache__ -prune -exec rm -rf {} +
+      - install -m 0644 LICENSE docs/guide.md /app/lib/helloshard-linux/
+      - install -m 0644 packaging/helloshard.svg packaging/helloshard.png /app/lib/helloshard-linux/packaging/
+      - install -Dm 0755 packaging/flatpak/helloshard /app/bin/helloshard
+      - install -Dm 0644 packaging/helloshard.svg /app/share/icons/hicolor/scalable/apps/io.github.SpiderX09.HelloShard.svg
+      - install -Dm 0644 packaging/helloshard.png /app/share/icons/hicolor/256x256/apps/io.github.SpiderX09.HelloShard.png
+      - desktop-file-install --dir=/app/share/applications --set-icon=io.github.SpiderX09.HelloShard packaging/io.github.SpiderX09.HelloShard.desktop
+      - install -Dm 0644 packaging/io.github.SpiderX09.HelloShard.metainfo.xml -t /app/share/metainfo/
+      - python3 -m compileall -q /app/lib/helloshard-linux/src
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - dist
+          - work
+          - build
+          - .flatpak-builder

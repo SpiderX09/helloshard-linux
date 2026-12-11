@@ -19,6 +19,8 @@ import subprocess
 import sys
 import tempfile
 
+from helloshard import in_flatpak
+
 
 class UnrecordableProxyValue(ValueError):
     """Raised when the existing GNOME proxy state cannot be safely recorded."""
@@ -37,7 +39,17 @@ def _resolve_state_dir(value=None, home=None):
     return (Path.home() if home is None else Path(home)) / ".local/state"
 
 
-_STATE_DIR = _resolve_state_dir(os.environ.get("XDG_STATE_HOME")) / "sniper"
+def _state_home():
+    if in_flatpak():
+        # The Flatpak sees the host's folder (see its manifest) and shares it
+        # with the deb, so the two keep one lock and one recovery file and can
+        # never run at once.
+        # The manifest can only name the default place, ~/.local/state.
+        return _resolve_state_dir(None)
+    return _resolve_state_dir(os.environ.get("XDG_STATE_HOME"))
+
+
+_STATE_DIR = _state_home() / "sniper"
 _BASELINE = _STATE_DIR / "proxy-restore.json"
 _LOCK = _STATE_DIR / "proxy-restore.lock"
 _APP_LOCK = _STATE_DIR / "app.lock"

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import sys
 
-from helloshard import __version__
+from helloshard import __version__, autostart
 from helloshard.linuxproxy import acquire_app_lock, recover_orphaned_proxy
 
 
@@ -29,6 +29,12 @@ def main(argv=None):
         return 0
     if "--recover" in args:
         return _recover()
+    background = "--background" in args
+    if "--login" in args:
+        # The Flatpak's single login entry; see autostart.py.
+        if not autostart.is_enabled():
+            return _recover()
+        background = True
     try:
         from helloshard.ui import HelloShardApp
     except (ImportError, ValueError) as exc:
@@ -36,4 +42,4 @@ def main(argv=None):
               "  sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1\n"
               f"({exc})", file=sys.stderr)
         return 1
-    return HelloShardApp(background="--background" in args).run([sys.argv[0]])
+    return HelloShardApp(background=background).run([sys.argv[0]])

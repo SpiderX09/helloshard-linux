@@ -38,3 +38,51 @@ jobs:
           GSK_RENDERER=cairo dbus-run-session -- xvfb-run -a python3 tests/ui_smoke.py
           HELLOSHARD_TEST_LANGUAGE=de GSK_RENDERER=cairo \
             dbus-run-session -- xvfb-run -a python3 tests/ui_smoke.py
+  flatpak:
+    name: Flatpak build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak dbus
+          # Ubuntu's runners keep sandboxes from using user namespaces.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          # Flathub's own builder: Ubuntu's is too old for current metainfo.
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+      - name: Build the bundle
+        run: |
+          dbus-run-session -- flatpak run org.flatpak.Builder --user --install-deps-from=flathub \
+            --disable-rofiles-fuse --force-clean --repo=repo build \
+            packaging/flatpak/io.github.SpiderX09.HelloShard.yml
+          # Names Flathub, so installing the bundle can fetch the runtime.
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo helloshard.flatpak io.github.SpiderX09.HelloShard
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak
+          path: helloshard.flatpak
+          if-no-files-found: error
+  flatpak-test:
+    name: Flatpak test
+    needs: flatpak
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: flatpak
+      - name: Install Flatpak and the GNOME runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak xvfb xauth dbus \
+            dconf-service dconf-gsettings-backend gsettings-desktop-schemas libglib2.0-bin
+          # Ubuntu's runners keep sandboxes from using user namespaces.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.gnome.Platform//51
+          flatpak install --user -y --noninteractive --bundle helloshard.flatpak
+      - name: Test the installed Flatpak
+        run: dbus-run-session -- bash tests/flatpak_test.sh

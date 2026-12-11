@@ -103,6 +103,7 @@ class Window(Adw.ApplicationWindow):
         self.state = OFF
         self.running_with = None      # settings the current session started with
         self.restore_failed = False
+        self._login_entry_asked = False
         self._loading = True          # ignore row changes until set up
         self._saving = 0
         self._busy_thread = None
@@ -386,9 +387,26 @@ class Window(Adw.ApplicationWindow):
 
     def _login_changed(self, row, *_args):
         try:
-            autostart.set_enabled(row.get_active())
+            autostart.set_enabled(row.get_active(), self._login_denied)
+            self._login_entry_asked = True
         except OSError as exc:
             self._toast(_("Could not change this: {error}").format(error=exc))
+
+    def _login_denied(self, reason):
+        self._log("WARNING", f"No login entry: {reason}")
+        self._toast(_("HelloShard is not allowed to start at login. You can allow "
+                      "it in GNOME Settings, under Apps."), seconds=8)
+
+    def _ask_for_login_entry(self):
+        """Flatpak: the login entry also puts back settings after a crash, so
+        ask for it the first time the proxy runs, not only for the switch."""
+        if autostart.in_flatpak() and not self._login_entry_asked:
+            self._login_entry_asked = True
+            try:
+                autostart.request_login_entry(
+                    lambda reason: self._log("WARNING", f"No login entry: {reason}"))
+            except OSError as exc:
+                self._log("WARNING", f"No login entry: {exc}")
 
     def show_welcome(self):
         """Once, before anything else. Nothing is turned on by itself."""
@@ -783,6 +801,7 @@ class Window(Adw.ApplicationWindow):
         self.running_with = wanted
         self.restore_failed = False
         self._set_state(ON)
+        self._ask_for_login_entry()
 
     def stop(self, then=None):
         """End the session, then call `then(ok)`."""

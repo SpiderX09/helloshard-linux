@@ -63,21 +63,11 @@ exec /usr/bin/python3 /usr/lib/helloshard-linux/src/run_helloshard.py "$@"
 EOF
 chmod 0755 "$ROOT/usr/bin/helloshard"
 
-cat > "$ROOT/usr/share/applications/io.github.SpiderX09.HelloShard.desktop" <<'EOF'
-[Desktop Entry]
-Version=1.0
-Type=Application
-Name=HelloShard
-Comment=Open sites that your network blocks by name
-Comment[de]=Websites öffnen, die Ihr Netzwerk anhand ihres Namens sperrt
-Exec=/usr/bin/helloshard
-TryExec=/usr/bin/helloshard
-Icon=helloshard
-Terminal=false
-Categories=Network;
-StartupNotify=true
-EOF
-chmod 0644 "$ROOT/usr/share/applications/io.github.SpiderX09.HelloShard.desktop"
+# The same entry as the Flatpak's, which only swaps in an icon named after the app.
+install -m 0644 "$PROJECT_DIR/packaging/io.github.SpiderX09.HelloShard.desktop" \
+    "$ROOT/usr/share/applications/io.github.SpiderX09.HelloShard.desktop"
+install -D -m 0644 "$PROJECT_DIR/packaging/io.github.SpiderX09.HelloShard.metainfo.xml" \
+    "$ROOT/usr/share/metainfo/io.github.SpiderX09.HelloShard.metainfo.xml"
 
 # At login, undo proxy settings left behind by a crash or power loss. Without
 # this the user would be offline until they happened to open HelloShard.

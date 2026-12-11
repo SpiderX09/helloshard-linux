@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=HelloShard
+Comment=Open sites that your network blocks by name
+Comment[de]=Websites öffnen, die Ihr Netzwerk anhand ihres Namens sperrt
+Keywords=proxy;censorship;blocked;DNS;TLS;
+Keywords[de]=Proxy;Zensur;gesperrt;DNS;TLS;
+Exec=helloshard
+TryExec=helloshard
+Icon=helloshard
+Terminal=false
+Categories=Network;
+StartupNotify=true

@@ -24,3 +24,5 @@ desktop.ini
 .vscode/
 *.swp
 *~
+.flatpak-builder/
+*.flatpak

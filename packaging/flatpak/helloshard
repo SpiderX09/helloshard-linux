@@ -1,0 +1,9 @@
+#!/bin/sh
+# dconf reads settings from $XDG_CONFIG_HOME/dconf, which in the sandbox is the
+# app's own folder. Link it to the user's real one, which the manifest shares
+# read-only; writes go through the dconf service outside the sandbox.
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+if [ "$config" != "$HOME/.config" ] && { [ -L "$config/dconf" ] || [ ! -e "$config/dconf" ]; }; then
+    mkdir -p "$config" && ln -sfn "$HOME/.config/dconf" "$config/dconf"
+fi
+exec python3 /app/lib/helloshard-linux/src/run_helloshard.py "$@"
