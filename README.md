@@ -49,10 +49,10 @@ HelloShard needs a GNOME desktop.
 
 ### Ubuntu 24.04 or 26.04
 
-Download `helloshard-linux_2.4.0_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
+Download `helloshard-linux_2.4.1_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
 
 ```sh
-sudo apt install "$HOME/Downloads/helloshard-linux_2.4.0_all.deb"
+sudo apt install "$HOME/Downloads/helloshard-linux_2.4.1_all.deb"
 ```
 
 Open **HelloShard** from your apps and press the power button.
@@ -67,10 +67,10 @@ sudo apt purge helloshard-linux
 
 ### Other distributions: Flatpak
 
-On Fedora, Debian, Linux Mint, Arch and others with GNOME, use the Flatpak. Download `helloshard-linux_2.4.0_x86_64.flatpak` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
+On Fedora, Debian, Linux Mint, Arch and others with GNOME, use the Flatpak. Download `helloshard-linux_2.4.1_x86_64.flatpak` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
 
 ```sh
-flatpak install --user "$HOME/Downloads/helloshard-linux_2.4.0_x86_64.flatpak"
+flatpak install --user "$HOME/Downloads/helloshard-linux_2.4.1_x86_64.flatpak"
 ```
 
 If Flatpak asks where to get the GNOME runtime from, add Flathub first: `flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`. The Flatpak does not update itself yet: the app tells you when a new version is out. Install either the Flatpak or the deb, not both; if both are installed, only one can run at a time.

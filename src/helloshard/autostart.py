@@ -6,6 +6,10 @@ Background portal for a login entry instead. That entry runs
 ``helloshard --login``, which turns the proxy on if the user asked for that
 and otherwise only puts back settings a crash left behind, the job the deb's
 system-wide recovery entry does.
+
+The portal names its entry after the app ID, which is the name the deb used
+until 2.4.0. The deb now uses its own name, and never touches an entry the
+portal wrote, so that with both installed neither removes the other's.
 """
 from __future__ import annotations
 
@@ -27,7 +31,21 @@ def _config():
 
 
 def _entry():
-    return _config() / "autostart" / f"{APP_ID}.desktop"
+    """The deb's own login entry."""
+    return _config() / "autostart" / f"{APP_ID}.Login.desktop"
+
+
+def _old_entry():
+    """Where the deb kept its entry until 2.4.0, if it is still the deb's."""
+    path = _config() / "autostart" / f"{APP_ID}.desktop"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    # The portal marks the entries it writes for the Flatpak.
+    if "X-Flatpak=" in text or "X-XDP-Autostart=" in text:
+        return None
+    return path
 
 
 def _wanted_marker():
@@ -43,7 +61,9 @@ def _command():
 
 
 def is_enabled():
-    return (_wanted_marker() if in_flatpak() else _entry()).is_file()
+    if in_flatpak():
+        return _wanted_marker().is_file()
+    return _entry().is_file() or _old_entry() is not None
 
 
 def set_enabled(enabled, on_denied=None):
@@ -59,6 +79,9 @@ def set_enabled(enabled, on_denied=None):
         request_login_entry(on_denied)
         return
     entry = _entry()
+    old = _old_entry()
+    if old is not None:
+        old.unlink(missing_ok=True)     # replaced by the entry below, if wanted
     if not enabled:
         entry.unlink(missing_ok=True)
         return
