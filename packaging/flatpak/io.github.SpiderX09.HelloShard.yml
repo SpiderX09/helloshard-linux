@@ -13,11 +13,11 @@ finish-args:
   # The proxy itself, and secure DNS.
   - --share=network
   # The app's purpose is pointing GNOME's proxy setting at itself and back,
-  # which needs the user's real settings rather than a private copy.
+  # which needs the user's real settings rather than a private copy. The
+  # launcher links the app's dconf folder to the shared one.
   - --filesystem=xdg-run/dconf
   - --filesystem=~/.config/dconf:ro
   - --talk-name=ca.desrt.dconf
-  - --env=DCONF_USER_CONFIG_DIR=.config/dconf
   # The runtime has no dconf settings module, so the app brings its own
   # (below). Without it, settings would go to a private copy in the sandbox.
   - --env=GIO_EXTRA_MODULES=/app/lib/gio/modules

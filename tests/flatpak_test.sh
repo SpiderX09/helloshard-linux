@@ -28,6 +28,7 @@ show() {        # what the host and the sandbox each see
 }
 
 step "The Flatpak runs and has the right version"
+# This first run also links the sandbox's dconf folder; later runs rely on it.
 version="$(sed -n 's/^Version: //p' "$ROOT/packaging/debian/control")"
 expect "version" "$(flatpak run "$APP" --version)" "HelloShard $version"
 
