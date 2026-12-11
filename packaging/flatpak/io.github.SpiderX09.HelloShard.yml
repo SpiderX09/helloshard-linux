@@ -20,7 +20,7 @@ finish-args:
   - --env=DCONF_USER_CONFIG_DIR=.config/dconf
   # Shared with the deb: one lock, so the two never run at once, and one
   # file of settings to put back after a crash.
-  - --filesystem=xdg-state/sniper:create
+  - --filesystem=~/.local/state/sniper:create
 modules:
   - name: helloshard
     buildsystem: simple

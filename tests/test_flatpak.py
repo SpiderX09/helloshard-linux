@@ -63,10 +63,8 @@ def test_outside_the_sandbox_nothing_asks_a_portal(monkeypatch):
 
 def test_the_sandbox_keeps_state_in_the_hosts_folder(flatpak, monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_STATE_HOME", "/home/someone/.var/app/x/.local/state")
-    monkeypatch.setenv("HOST_XDG_STATE_HOME", str(tmp_path / "host-state"))
-    assert linuxproxy._state_home() == tmp_path / "host-state"
-    monkeypatch.delenv("HOST_XDG_STATE_HOME")
-    assert str(linuxproxy._state_home()).endswith("/.local/state")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert linuxproxy._state_home() == tmp_path / ".local" / "state"
     assert ".var/app" not in str(linuxproxy._state_home())
 
 
@@ -89,7 +87,7 @@ def test_manifest_and_desktop_entry_agree_with_the_app():
                            f"{helloshard.APP_ID}.yml"), encoding="utf-8") as manifest:
         text = manifest.read()
     assert re.search(rf"^id: {re.escape(helloshard.APP_ID)}$", text, re.MULTILINE)
-    assert "--filesystem=xdg-state/sniper:create" in text     # linuxproxy's folder
+    assert "--filesystem=~/.local/state/sniper:create" in text     # linuxproxy's folder
     assert linuxproxy._STATE_DIR.name == "sniper"
     with open(os.path.join(_ROOT, "packaging", f"{helloshard.APP_ID}.desktop"),
               encoding="utf-8") as entry:

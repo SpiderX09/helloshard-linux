@@ -44,7 +44,8 @@ def _state_home():
         # The Flatpak sees the host's folder (see its manifest) and shares it
         # with the deb, so the two keep one lock and one recovery file and can
         # never run at once.
-        return _resolve_state_dir(os.environ.get("HOST_XDG_STATE_HOME"))
+        # The manifest can only name the default place, ~/.local/state.
+        return _resolve_state_dir(None)
     return _resolve_state_dir(os.environ.get("XDG_STATE_HOME"))
 
 

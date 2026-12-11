@@ -9,7 +9,7 @@ set -euo pipefail
 APP=io.github.SpiderX09.HelloShard
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 export XDG_CURRENT_DESKTOP=GNOME
-STATE="${XDG_STATE_HOME:-$HOME/.local/state}/sniper"
+STATE="$HOME/.local/state/sniper"
 inside() { flatpak run --command=python3 "$APP" -c "$1"; }
 mode() { gsettings get org.gnome.system.proxy mode; }
 step() { printf '\n== %s\n' "$1"; }
