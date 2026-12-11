@@ -6,6 +6,7 @@ import errno
 import locale
 import queue
 import signal
+import sys
 import threading
 import time
 from collections import Counter, namedtuple
@@ -1129,6 +1130,11 @@ class HelloShardApp(Adw.Application):
                 locked, problem = False, _("HelloShard cannot use its data folder: "
                                            "{error}").format(error=exc)
             if not locked:
+                if self._background:
+                    # Started at login while another copy, such as the deb
+                    # beside the Flatpak, already runs: nothing to show.
+                    print(f"helloshard: {problem}", file=sys.stderr)
+                    return
                 self._show_blocked(problem)
                 return
             self.proxy = ProxyServer()

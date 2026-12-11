@@ -98,7 +98,7 @@ Your settings:
 | Location | Contents |
 | --- | --- |
 | `~/.config/sniper/` | Your settings |
-| `~/.config/autostart/` | The login entry, if **Turn on at login** is on |
+| `~/.config/autostart/` | The login entry, `io.github.SpiderX09.HelloShard.Login.desktop`, if **Turn on at login** is on |
 | `~/.local/state/sniper/` | Proxy values to restore |
 
 The folder names come from the app's earlier name. They stay the same so that upgrades keep your settings.
@@ -110,7 +110,7 @@ The Flatpak runs in a sandbox, with these permissions beyond a window and the ne
 - **Your GNOME settings** (dconf), because pointing GNOME's proxy at HelloShard and back is what the app is for.
 - **`~/.local/state/sniper/`**, the same folder the deb uses. The two share one lock, so they never run at once, and one record of the proxy values to restore.
 
-Its settings are in `~/.var/app/io.github.SpiderX09.HelloShard/config/sniper/`, apart from the deb's. It cannot add login entries itself: the first time the proxy runs, and when you turn on **Turn on at login**, it asks GNOME for one, through the desktop's Background permission. That one entry turns the proxy on at login if you chose that, and otherwise only restores proxy values after a crash. You can see and revoke it in GNOME Settings, under Apps.
+Its settings are in `~/.var/app/io.github.SpiderX09.HelloShard/config/sniper/`, apart from the deb's. It cannot add login entries itself: the first time the proxy runs, and when you turn on **Turn on at login**, it asks GNOME for one, through the desktop's Background permission. That one entry turns the proxy on at login if you chose that, and otherwise only restores proxy values after a crash. You can see and revoke it in GNOME Settings, under Apps. GNOME keeps it in `~/.config/autostart/io.github.SpiderX09.HelloShard.desktop`; the deb never changes that file.
 
 ## Source layout
 
@@ -153,7 +153,7 @@ When you change interface text in the code, run `python3 packaging/translations.
 ## Making a release
 
 1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps, `CHANGELOG.md` and the releases in `packaging/io.github.SpiderX09.HelloShard.metainfo.xml`.
-2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.4.0 && git push origin v2.4.0`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.4.1 && git push origin v2.4.1`.
 
 GitHub then tests it, builds the package and the Flatpak, publishes the release and updates the apt repository. The repository lives in a release named `apt`, a prerelease that is never marked latest, because networks that block GitHub Pages usually still allow GitHub release downloads. A copy also goes to GitHub Pages for 2.2.0, which pointed there. The repository is signed with the key in the `APT_SIGNING_KEY` secret. Its public half is `packaging/apt/helloshard-archive-keyring.asc`, which the package installs, and the release fails if the two do not match.
 

@@ -6,6 +6,20 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.4.1 — 2026-12-12
+
+### Fixed
+
+- **With both the deb and the Flatpak installed, each keeps its own login
+  entry.** The deb used the same file name that GNOME gives the Flatpak's
+  login entry, so turning off **Turn on at login** in the deb could remove
+  the Flatpak's entry, and with it the Flatpak's crash recovery at login.
+  The deb now uses its own name and never touches the Flatpak's. A login
+  entry made by an earlier deb keeps working, and moves to the new name the
+  next time you change the switch.
+- If both are set to turn on at login, the one that starts second now exits
+  quietly instead of showing that HelloShard cannot open.
+
 ## 2.4.0 — 2026-12-11
 
 ### New
