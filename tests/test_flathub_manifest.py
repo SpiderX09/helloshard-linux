@@ -1,4 +1,6 @@
-"""The manifest Flathub builds from, made from the one CI builds."""
+"""The Flathub-form manifest CI lints, made from the one CI builds.
+
+HelloShard is not on Flathub; this only keeps the linter check honest."""
 from __future__ import annotations
 
 import importlib.util

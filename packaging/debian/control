@@ -9,9 +9,9 @@ Conflicts: sniper-linux
 Replaces: sniper-linux
 Homepage: https://github.com/SpiderX09/HelloShard
 Description: Open sites that your network blocks by name
- HelloShard is a local proxy for GNOME that splits the TLS ClientHello into
- small pieces, so simple filters cannot read the name of the site. It can also
- look up names over encrypted DNS.
+ HelloShard is a local proxy for GNOME that splits the TLS ClientHello, so
+ filters that read the name of the site from it cannot. It can also look up
+ names over encrypted DNS.
  .
  It restores the previous proxy settings when turned off. It is not a VPN.
  .

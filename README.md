@@ -76,7 +76,7 @@ On Fedora, Debian, Linux Mint, Arch and others with GNOME, use the Flatpak. Down
 flatpak install --user "$HOME/Downloads/helloshard-linux_2.8.1_x86_64.flatpak"
 ```
 
-If Flatpak asks where to get the GNOME runtime from, add Flathub first: `flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`. The Flatpak does not update itself yet: the app tells you when a new version is out. Install either the Flatpak or the deb, not both; if both are installed, only one can run at a time.
+If Flatpak asks where to get the GNOME runtime from, add Flathub first: `flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`. The Flatpak does not update itself: the app tells you when a new version is out, and you install the new file the same way. Install either the Flatpak or the deb, not both; if both are installed, only one can run at a time.
 
 To remove it: `flatpak uninstall --user io.github.SpiderX09.HelloShard`.
 

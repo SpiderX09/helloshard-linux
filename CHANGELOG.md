@@ -13,9 +13,6 @@ to keep existing installations working.
 - **The project moved to [github.com/SpiderX09/HelloShard](https://github.com/SpiderX09/HelloShard).**
   Old addresses keep working. The deb moves its update source to the new
   address, unless you edited or deleted that file.
-- **Ready for Flathub.** Installed from Flathub, HelloShard leaves updates to
-  Flathub and GNOME Software: it never asks GitHub, and its Check for
-  updates switch is hidden. Diagnostics say "Flatpak from Flathub".
 
 ## 2.8.0 — 2026-12-12
 

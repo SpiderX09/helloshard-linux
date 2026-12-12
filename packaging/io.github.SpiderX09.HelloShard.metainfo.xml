@@ -36,12 +36,12 @@
       <li xml:lang="de">Kein Konto, keine Verfolgung</li>
     </ul>
     <p>
-      It is not a VPN: it does not hide your IP address, and it only helps
+      It is not a VPN: it does not hide your IP address, and it mainly helps
       apps that use GNOME's proxy setting, such as web browsers.
     </p>
     <p xml:lang="de">
-      Es ist kein VPN: Ihre IP-Adresse wird nicht verborgen, und es hilft nur
-      Apps, die die Proxy-Einstellung von GNOME nutzen, etwa Webbrowsern.
+      Es ist kein VPN: Ihre IP-Adresse wird nicht verborgen, und es hilft vor
+      allem Apps, die die Proxy-Einstellung von GNOME nutzen, etwa Webbrowsern.
     </p>
   </description>
   <launchable type="desktop-id">io.github.SpiderX09.HelloShard.desktop</launchable>
@@ -78,7 +78,7 @@
   <releases>
     <release version="2.8.1" date="2026-12-12">
       <description>
-        <p>The project moved to github.com/SpiderX09/HelloShard. Updates installed from Flathub come through Flathub.</p>
+        <p>The project moved to github.com/SpiderX09/HelloShard. Old addresses keep working.</p>
       </description>
     </release>
     <release version="2.8.0" date="2026-12-12">
