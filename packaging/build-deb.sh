@@ -77,6 +77,7 @@ Type=Application
 Name=HelloShard proxy recovery
 Comment=Restore proxy settings after an interrupted session
 Comment[de]=Proxy-Einstellungen nach einer unterbrochenen Sitzung wiederherstellen
+Comment[ru]=Восстановить настройки прокси после прерванного сеанса
 Exec=/usr/bin/helloshard --recover
 TryExec=/usr/bin/helloshard
 OnlyShowIn=GNOME;

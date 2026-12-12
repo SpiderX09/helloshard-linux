@@ -6,6 +6,7 @@
   <name>HelloShard</name>
   <summary>Open sites that your network blocks by name</summary>
   <summary xml:lang="de">Websites öffnen, die Ihr Netzwerk anhand ihres Namens sperrt</summary>
+  <summary xml:lang="ru">Открывайте сайты, которые ваша сеть блокирует по имени</summary>
   <developer id="io.github.spiderx09">
     <name>SpiderX09</name>
   </developer>
@@ -25,15 +26,26 @@
       darauf um, und beim Ausschalten werden Ihre alten Proxy-Einstellungen
       wiederhergestellt.
     </p>
+    <p xml:lang="ru">
+      Некоторые сети блокируют сайты, считывая их имена в начале соединения.
+      HelloShard — это небольшой локальный прокси, который разделяет начало
+      каждого соединения, чтобы имя было труднее прочитать, и ищет адреса
+      через зашифрованный DNS. Одна кнопка направляет GNOME через него, а при
+      выключении возвращаются ваши прежние настройки прокси.
+    </p>
     <ul>
       <li>Find what works: test a blocked site with every method</li>
       <li xml:lang="de">Herausfinden, was funktioniert: eine gesperrte Website mit jeder Methode testen</li>
+      <li xml:lang="ru">Найти рабочий способ: проверить заблокированный сайт всеми способами</li>
       <li>Secure DNS, with your own resolver if you like</li>
       <li xml:lang="de">Sicheres DNS, auf Wunsch mit eigenem Resolver</li>
+      <li xml:lang="ru">Безопасный DNS, при желании — с вашим собственным сервером</li>
       <li>A live, searchable activity log</li>
       <li xml:lang="de">Ein durchsuchbares Aktivitätsprotokoll in Echtzeit</li>
+      <li xml:lang="ru">Журнал активности в реальном времени с поиском</li>
       <li>No account, no tracking</li>
       <li xml:lang="de">Kein Konto, keine Verfolgung</li>
+      <li xml:lang="ru">Без учётной записи и без слежки</li>
     </ul>
     <p>
       It is not a VPN: it does not hide your IP address, and it mainly helps
@@ -42,6 +54,11 @@
     <p xml:lang="de">
       Es ist kein VPN: Ihre IP-Adresse wird nicht verborgen, und es hilft vor
       allem Apps, die die Proxy-Einstellung von GNOME nutzen, etwa Webbrowsern.
+    </p>
+    <p xml:lang="ru">
+      Это не VPN: он не скрывает ваш IP-адрес и помогает в основном
+      приложениям, которые используют настройку прокси GNOME, например
+      браузерам.
     </p>
   </description>
   <launchable type="desktop-id">io.github.SpiderX09.HelloShard.desktop</launchable>
@@ -58,7 +75,7 @@
       <image>https://raw.githubusercontent.com/SpiderX09/HelloShard/main/docs/images/activity-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Choose how connections are split, and how names are looked up</caption>
+      <caption>Choose how connections are split, and which apps and sites use HelloShard</caption>
       <image>https://raw.githubusercontent.com/SpiderX09/HelloShard/main/docs/images/settings-light.png</image>
     </screenshot>
   </screenshots>
