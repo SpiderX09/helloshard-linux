@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 256 256">
+  <!-- HelloShard's cracked speech bubble, in one colour. -->
+  <defs>
+    <clipPath id="left"><path d="M0 0 H182 L134 105 L163 116 L128 179 L84 256 H0 Z"/></clipPath>
+    <clipPath id="right"><path d="M256 0 H202 L154 97 L183 108 L148 171 L104 256 H256 Z"/></clipPath>
+    <path id="bubble" d="M60 34 H196 A52 52 0 0 1 248 86 V144 A52 52 0 0 1 196 196 H108 L62 238 Q50 248 50 232 V194 A52 52 0 0 1 8 144 V86 A52 52 0 0 1 60 34 Z"/>
+  </defs>
+  <use href="#bubble" clip-path="url(#left)" fill="#2e3436"/>
+  <g transform="translate(6 -6)"><use href="#bubble" clip-path="url(#right)" fill="#2e3436"/></g>
+</svg>

@@ -69,6 +69,13 @@ install -m 0644 "$PROJECT_DIR/packaging/io.github.SpiderX09.HelloShard.desktop" 
 install -D -m 0644 "$PROJECT_DIR/packaging/io.github.SpiderX09.HelloShard.metainfo.xml" \
     "$ROOT/usr/share/metainfo/io.github.SpiderX09.HelloShard.metainfo.xml"
 
+# GNOME's Quick Settings toggle. Installed for everyone but off until each
+# user turns it on in the Extensions app; see the guide.
+EXTENSION="$ROOT/usr/share/gnome-shell/extensions/helloshard@spiderx09.github.io"
+mkdir -p "$EXTENSION"
+cp -r "$PROJECT_DIR/packaging/shell-extension/helloshard@spiderx09.github.io/." "$EXTENSION/"
+PYTHONPATH="$PROJECT_DIR/src" python3 -m helloshard.shellext locale "$EXTENSION/locale"
+
 # At login, undo proxy settings left behind by a crash or power loss. Without
 # this the user would be offline until they happened to open HelloShard.
 cat > "$ROOT/etc/xdg/autostart/io.github.SpiderX09.HelloShard.Recover.desktop" <<'EOF'

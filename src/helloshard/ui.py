@@ -1116,6 +1116,9 @@ class Window(Adw.ApplicationWindow):
         }[state]
         self.status_title.set_label(title)
         self.status_text.set_label(text)
+        show = getattr(self.get_application(), "show_proxy_state", None)
+        if show is not None:
+            show(state in (ON, STARTING))
         self.stats.set_reveal_child(state == ON)
         self._update_stats()
         self._refresh_settings_ui()
@@ -1485,6 +1488,12 @@ class HelloShardApp(Adw.Application):
             action.connect("activate", handler)
             self.add_action(action)
             self.set_accels_for_action(f"app.{name}", keys)
+        # For GNOME's quick settings toggle (packaging/shell-extension), over
+        # D-Bus: its state says whether the proxy is on, and setting it turns
+        # the proxy on or off.
+        proxy = Gio.SimpleAction.new_stateful("proxy", None, GLib.Variant("b", False))
+        proxy.connect("change-state", self._on_proxy_change)
+        self.add_action(proxy)
         self.set_accels_for_action("win.toggle", ["<Control>p"])
         self.set_accels_for_action("win.find", ["<Control>f"])
         self.set_accels_for_action("win.find-what-works", ["<Control>t"])
@@ -1529,6 +1538,30 @@ class HelloShardApp(Adw.Application):
         if not self.window.settings["welcomed"]:
             self.window.settings["welcomed"] = True      # show it only once
             self.window.show_welcome()
+
+    def show_proxy_state(self, on):
+        action = self.lookup_action("proxy")
+        if action is not None and action.get_state().get_boolean() != on:
+            action.set_state(GLib.Variant("b", on))
+
+    def _on_proxy_change(self, _action, value):
+        """The quick settings toggle was switched. The action's state follows
+        the proxy, not the request, so a refused or failed change shows."""
+        window = self.window
+        if window is None:
+            return
+        if value.get_boolean():
+            if window.state == OFF:
+                window.start()
+        elif window.state == ON:
+            window.stop(then=self._stopped_from_outside)
+
+    def _stopped_from_outside(self, ok):
+        # Turned off while running without a window: nothing is left to show.
+        if not ok:
+            self.window.present()
+        elif not self.window.get_visible():
+            self.finish()
 
     def _on_start_proxy(self, *_args):
         """An app's HelloShard launcher needs the proxy (see apps.py)."""

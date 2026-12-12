@@ -93,6 +93,11 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="2.9.0" date="2026-12-12">
+      <description>
+        <p>With the deb, a HelloShard toggle in GNOME's Quick Settings turns the proxy on and off without opening the window. The app's description is now also in Russian.</p>
+      </description>
+    </release>
     <release version="2.8.1" date="2026-12-12">
       <description>
         <p>The project moved to github.com/SpiderX09/HelloShard. Old addresses keep working.</p>

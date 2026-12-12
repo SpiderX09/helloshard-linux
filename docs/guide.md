@@ -72,6 +72,18 @@ Close the app before opening its HelloShard version: apps such as Steam, Discord
 
 The menu entries live in `~/.local/share/applications/` as `io.github.SpiderX09.HelloShard.Open.*.desktop`. Removing an app in Settings deletes its entry. This is not available in the Flatpak, whose sandbox can neither add menu entries nor start other apps.
 
+### Quick Settings toggle
+
+The deb adds a **HelloShard** toggle to GNOME's Quick Settings, the menu at the top right of the screen. It turns the proxy on and off without opening the window, and a HelloShard icon shows in the top bar while the proxy is on. If HelloShard is not running, the toggle starts it in the background. Turning the proxy off from the toggle while the window is closed also quits HelloShard. The arrow beside the toggle has **Open HelloShard**.
+
+The toggle is a GNOME Shell extension, off until you turn it on. After installing or upgrading to 2.9, log out and back in, then turn on **HelloShard** in the Extensions app, or run:
+
+```sh
+gnome-extensions enable helloshard@spiderx09.github.io
+```
+
+It follows your desktop's language rather than HelloShard's Language setting. It works with GNOME 46 to 50, which covers Ubuntu 24.04 and 26.04. The Flatpak cannot add it, as extensions are part of the desktop rather than of an app. It is not on extensions.gnome.org, which does not accept AI-written extensions. The toggle only asks HelloShard to turn the proxy on or off; it changes nothing itself.
+
 ### Sites that skip HelloShard
 
 Sites in **Settings → Sites That Skip HelloShard** open directly, as if HelloShard were off. Use it for a site that does not work through HelloShard, or one you would rather reach directly, such as your bank. You can also add a site from **Activity**: open the menu beside one of its connections and choose **Skip HelloShard for …**.
@@ -160,6 +172,7 @@ Its settings are in `~/.var/app/io.github.SpiderX09.HelloShard/config/sniper/`, 
 | `src/helloshard/finder.py` | Find what works: testing each method against a site |
 | `src/helloshard/dns.py` | Name lookups and caching |
 | `src/helloshard/autostart.py`, `updates.py`, `diagnostics.py` | Turn on at login, update check, bug report details |
+| `packaging/shell-extension/`, `src/helloshard/shellext.py` | The Quick Settings toggle, and its text for translation |
 | `src/helloshard/apps.py` | Opening apps that ignore the proxy through HelloShard |
 | `src/helloshard/learned.py` | The sites Automatic remembers |
 | `src/helloshard/skiplist.py` | Sites that skip HelloShard |
@@ -195,7 +208,7 @@ When you change interface text in the code, run `python3 packaging/translations.
 ## Making a release
 
 1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps, `CHANGELOG.md` and the releases in `packaging/io.github.SpiderX09.HelloShard.metainfo.xml`.
-2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.8.1 && git push origin v2.8.1`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.9.0 && git push origin v2.9.0`.
 
 GitHub then tests it, builds the package and the Flatpak, publishes the release and updates the apt repository. The repository lives in a release named `apt`, a prerelease that is never marked latest, because networks that block GitHub Pages usually still allow GitHub release downloads. A copy also goes to GitHub Pages for 2.2.0, which pointed there. The repository is signed with the key in the `APT_SIGNING_KEY` secret. Its public half is `packaging/apt/helloshard-archive-keyring.asc`, which the package installs, and the release fails if the two do not match.
 

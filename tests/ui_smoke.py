@@ -236,6 +236,42 @@ def steps():
     yield from until(lambda: "mybank" not in ignored() and "news" not in ignored())
     assert w.skip_rows == []
 
+    # GNOME's quick settings toggle, over D-Bus as the shell extension does.
+    bus = app.get_dbus_connection()
+    path = app.get_dbus_object_path()
+    replies = []
+
+    def actions(method, args, reply_type):
+        def done(conn, result):
+            try:
+                replies.append(conn.call_finish(result))
+            except GLib.Error as exc:
+                replies.append(exc)
+        bus.call(app.get_application_id(), path, "org.gtk.Actions", method, args,
+                 GLib.VariantType(reply_type), 0, 5000, None, done)
+
+    actions("DescribeAll", None, "(a{s(bgav)})")
+    yield from until(lambda: replies)
+    assert w.state == ui.ON and replies[0].unpack()[0]["proxy"][2] == [True]
+    actions("SetState", GLib.Variant("(sva{sv})", ("proxy", GLib.Variant("b", False), {})),
+            "()")
+    yield from until(lambda: w.state == ui.OFF)
+    assert mode() == "'none'" and w.get_visible()
+    assert not app.lookup_action("proxy").get_state().get_boolean()
+    actions("SetState", GLib.Variant("(sva{sv})", ("proxy", GLib.Variant("b", True), {})),
+            "()")
+    yield from until(lambda: w.state == ui.ON)
+    assert app.lookup_action("proxy").get_state().get_boolean()
+    # Turned off while hidden: the app quits, as nothing is left to show.
+    finished, app.finish = [], lambda: finished.append(True)
+    w.set_visible(False)
+    app.lookup_action("proxy").change_state(GLib.Variant("b", False))
+    yield from until(lambda: finished)
+    del app.finish
+    w.set_visible(True)
+    w.lookup_action("toggle").activate(None)
+    yield from until(lambda: w.state == ui.ON)
+
     w._reset_settings()
     assert w.settings["welcomed"] and w.settings["fragment"] == 2
     assert w.settings["method"] == ui.shaping.AUTO
