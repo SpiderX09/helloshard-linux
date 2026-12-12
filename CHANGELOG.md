@@ -6,6 +6,18 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.8.0 — 2026-12-12
+
+### New
+
+- **Russian.** HelloShard is now available in Russian. Like the German
+  translation, it has not yet been checked by a native speaker; corrections
+  are welcome.
+- **Language setting.** In Settings, under App, choose the language
+  HelloShard uses instead of following your desktop. **Restart Now** opens
+  HelloShard again in that language, and turns the proxy back on if it was
+  on. Apps opened through HelloShard keep your desktop's language.
+
 ## 2.7.0 — 2026-12-12
 
 ### New

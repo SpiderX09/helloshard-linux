@@ -38,6 +38,8 @@ jobs:
           GSK_RENDERER=cairo dbus-run-session -- xvfb-run -a python3 tests/ui_smoke.py
           HELLOSHARD_TEST_LANGUAGE=de GSK_RENDERER=cairo \
             dbus-run-session -- xvfb-run -a python3 tests/ui_smoke.py
+          HELLOSHARD_TEST_LANGUAGE=ru GSK_RENDERER=cairo \
+            dbus-run-session -- xvfb-run -a python3 tests/ui_smoke.py
   flatpak:
     name: Flatpak build
     runs-on: ubuntu-24.04

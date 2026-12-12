@@ -44,7 +44,7 @@ def test_the_login_entry_turns_on_or_only_recovers(flatpak, monkeypatch, wanted,
     monkeypatch.setattr(app, "_recover", lambda: ran.append("recover") or 0)
 
     class FakeApp:
-        def __init__(self, background=False):
+        def __init__(self, background=False, turn_on=False):
             ran.append("background" if background else "window")
 
         def run(self, _argv):

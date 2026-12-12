@@ -60,4 +60,5 @@ def main(argv=None):
               "  sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1\n"
               f"({exc})", file=sys.stderr)
         return 1
-    return HelloShardApp(background=background).run([sys.argv[0]])
+    return HelloShardApp(background=background,
+                         turn_on="--turn-on" in args).run([sys.argv[0]])

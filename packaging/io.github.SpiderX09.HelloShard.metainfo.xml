@@ -76,6 +76,11 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="2.8.0" date="2026-12-12">
+      <description>
+        <p>HelloShard is now available in Russian, and a new Language setting lets you choose the language it uses instead of following the system.</p>
+      </description>
+    </release>
     <release version="2.7.0" date="2026-12-12">
       <description>
         <p>Sites can skip HelloShard and open directly, such as your bank or a site that does not work through it. Devices on your local network skip it by default.</p>
