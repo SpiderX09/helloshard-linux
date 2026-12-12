@@ -23,6 +23,7 @@ Press the power button to turn the proxy on, and press it again to turn it off. 
 | Secure DNS | On | Turn it off to use your system's DNS. |
 | Allow ordinary DNS as a backup | Off | If sites stop loading because your network blocks secure DNS. Your network can then read and alter lookups. |
 | Custom resolver URL | Empty | To use your own DNS-over-HTTPS service, such as `https://dns.nextdns.io/your-profile-id`. |
+| Sites that skip HelloShard | Local network | For sites that do not work through HelloShard, or that you want to reach directly. See [Sites that skip HelloShard](#sites-that-skip-helloshard). |
 | Turn on at login | Off | To start the proxy in the background when you log in. |
 | Check for updates | On | Turn it off to stop the daily request to GitHub for the latest version number. |
 | Detailed activity | Off | When tracking down a problem. |
@@ -70,6 +71,16 @@ Close the app before opening its HelloShard version: apps such as Steam, Discord
 
 The menu entries live in `~/.local/share/applications/` as `io.github.SpiderX09.HelloShard.Open.*.desktop`. Removing an app in Settings deletes its entry. This is not available in the Flatpak, whose sandbox can neither add menu entries nor start other apps.
 
+### Sites that skip HelloShard
+
+Sites in **Settings → Sites That Skip HelloShard** open directly, as if HelloShard were off. Use it for a site that does not work through HelloShard, or one you would rather reach directly, such as your bank. You can also add a site from **Activity**: open the menu beside one of its connections and choose **Skip HelloShard for …**.
+
+Enter a site name, such as `mybank.com`, which covers its subdomains too, an IP address, or a network such as `192.168.1.0/24`. **Local network**, on by default, covers devices nearby: names ending in `.local`, `.lan` or `.home.arpa`, and private addresses.
+
+While the proxy is on, HelloShard adds the list to GNOME's own proxy exceptions, next to any already there, and changes them at once when you edit the list. Turning the proxy off puts back what was there, unless another app changed it meanwhile; HelloShard then leaves it alone. Apps opened through HelloShard get the list as `no_proxy`, and Chromium-based ones also as `--proxy-bypass-list`. A listed site that reaches HelloShard anyway, from a program that ignores these exceptions, is passed on without splitting.
+
+The list is kept in `~/.config/sniper/skip-sites.json`, up to 200 entries.
+
 ### How names are looked up
 
 With secure DNS on, HelloShard tries its built-in DNS-over-HTTPS servers in turn. If all of them fail, the site does not load. It uses ordinary DNS, which your network can read and alter, only if you turn on **Allow ordinary DNS as a backup**.
@@ -104,7 +115,7 @@ Rules about getting around network filters differ by place and by network. Check
 
 ## What it changes on your computer
 
-While on, HelloShard sets your user's GNOME HTTP and HTTPS proxy to its own address. It first records the old values, and later puts back each one that nothing else has changed since. That happens when you turn it off, quit, or log out.
+While on, HelloShard sets your user's GNOME HTTP and HTTPS proxy to its own address, and adds its exceptions to GNOME's list of hosts that skip the proxy. It first records the old values, and later puts back each one that nothing else has changed since. That happens when you turn it off, quit, or log out.
 
 The package also adds a login task that restores the old values after a crash or power loss. It does nothing otherwise.
 
@@ -121,7 +132,7 @@ Your settings:
 
 | Location | Contents |
 | --- | --- |
-| `~/.config/sniper/` | Your settings |
+| `~/.config/sniper/` | Your settings and the sites that skip HelloShard |
 | `~/.config/autostart/` | The login entry, `io.github.SpiderX09.HelloShard.Login.desktop`, if **Turn on at login** is on |
 | `~/.local/state/sniper/` | Proxy values to restore, and the sites Automatic remembers |
 
@@ -150,6 +161,7 @@ Its settings are in `~/.var/app/io.github.SpiderX09.HelloShard/config/sniper/`, 
 | `src/helloshard/autostart.py`, `updates.py`, `diagnostics.py` | Turn on at login, update check, bug report details |
 | `src/helloshard/apps.py` | Opening apps that ignore the proxy through HelloShard |
 | `src/helloshard/learned.py` | The sites Automatic remembers |
+| `src/helloshard/skiplist.py` | Sites that skip HelloShard |
 | `src/helloshard/linuxproxy.py` | Reading and restoring GNOME proxy settings |
 | `src/helloshard/i18n.py`, `po/` | Translations |
 | `packaging/` | The Debian package, icons, desktop entry and app description (metainfo) |
@@ -179,7 +191,7 @@ When you change interface text in the code, run `python3 packaging/translations.
 ## Making a release
 
 1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps, `CHANGELOG.md` and the releases in `packaging/io.github.SpiderX09.HelloShard.metainfo.xml`.
-2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.6.0 && git push origin v2.6.0`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.7.0 && git push origin v2.7.0`.
 
 GitHub then tests it, builds the package and the Flatpak, publishes the release and updates the apt repository. The repository lives in a release named `apt`, a prerelease that is never marked latest, because networks that block GitHub Pages usually still allow GitHub release downloads. A copy also goes to GitHub Pages for 2.2.0, which pointed there. The repository is signed with the key in the `APT_SIGNING_KEY` secret. Its public half is `packaging/apt/helloshard-archive-keyring.asc`, which the package installs, and the release fails if the two do not match.
 

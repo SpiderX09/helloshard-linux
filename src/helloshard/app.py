@@ -32,8 +32,10 @@ def _open(args):
     if not rest or rest[0].startswith("--"):
         print("helloshard: --open needs an app, such as discord.desktop", file=sys.stderr)
         return 2
-    port = (load_linux_settings() or default_settings())["port"]
-    return apps.open_app(rest[0], "--chromium" in rest, port)
+    from helloshard import skiplist
+    settings = load_linux_settings() or default_settings()
+    skip = skiplist.everything(skiplist.load(), settings["skip_local"])
+    return apps.open_app(rest[0], "--chromium" in rest, settings["port"], skip=skip)
 
 
 def main(argv=None):

@@ -70,11 +70,13 @@ def proxy_url(port):
     return f"http://{_HOST}:{port}"
 
 
-def environment(port):
-    """The standard proxy variables, in both spellings programs look for."""
+def environment(port, skip=()):
+    """The standard proxy variables, in both spellings programs look for.
+    `skip` are the sites that skip HelloShard, from skiplist.everything()."""
+    from helloshard import skiplist
     url = proxy_url(port)
     values = {"http_proxy": url, "https_proxy": url, "ftp_proxy": url,
-              "no_proxy": "localhost,127.0.0.1,::1"}
+              "no_proxy": skiplist.no_proxy(skip or skiplist.LOOPBACK)}
     values.update({key.upper(): value for key, value in values.items()})
     return values
 
@@ -89,11 +91,14 @@ def exec_args(exec_line):
     return args
 
 
-def command(exec_line, port, chromium):
-    """What to run: the app's own command, plus the Chromium option if wanted."""
+def command(exec_line, port, chromium, skip=()):
+    """What to run: the app's own command, plus the Chromium options if wanted."""
+    from helloshard import skiplist
     args = exec_args(exec_line)
     if chromium:
         args.append(f"--proxy-server={proxy_url(port)}")
+        if skip:
+            args.append(f"--proxy-bypass-list={skiplist.chromium_bypass(skip)}")
     return args
 
 
@@ -299,7 +304,7 @@ def _app_info(desktop_id):
     return find_app(desktop_id)
 
 
-def open_app(desktop_id, chromium, port, wait=15.0):
+def open_app(desktop_id, chromium, port, wait=15.0, skip=()):
     """Turn the proxy on if needed, then start the app through it.
 
     Returns an exit status. If the proxy does not come up, HelloShard's own
@@ -323,10 +328,10 @@ def open_app(desktop_id, chromium, port, wait=15.0):
                 print("helloshard: the proxy did not start", flush=True)
                 return 1
             time.sleep(0.2)
-    args = command(info.get_string("Exec") or "", port, chromium)
+    args = command(info.get_string("Exec") or "", port, chromium, skip)
     if not args:
         return 1
     workdir = info.get_string("Path") or None
-    subprocess.Popen(args, env={**os.environ, **environment(port)}, cwd=workdir,
+    subprocess.Popen(args, env={**os.environ, **environment(port, skip)}, cwd=workdir,
                      start_new_session=True, stdin=subprocess.DEVNULL)
     return 0

@@ -10,6 +10,7 @@ settings at import time.
 """
 from __future__ import annotations
 
+import ast
 import contextlib
 import fcntl
 import json
@@ -62,7 +63,31 @@ _TOUCH = (
     (f"{_ROOT}.http", "port"),
     (f"{_ROOT}.https", "host"),
     (f"{_ROOT}.https", "port"),
+    # Last, so it is set first: the exceptions are in place before the mode.
+    (_ROOT, "ignore-hosts"),
 )
+_IGNORE = f"{_ROOT}|ignore-hosts"
+
+
+def _parse_list(text):
+    """A gsettings string list, as printed, into a Python list."""
+    text = text.strip()
+    if text.startswith("@as "):
+        text = text[4:]
+    try:
+        value = ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return []
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+def _format_list(values):
+    return "[" + ", ".join(repr(str(v)) for v in values) + "]"
+
+
+def _ignore_hosts(original, skip):
+    """GNOME's exceptions while on: the ones already there, then ours."""
+    return _format_list(dict.fromkeys(_parse_list(original) + list(skip)))
 
 
 def _ensure_gnome():
@@ -195,6 +220,8 @@ def _restore_locked():
     changed = False
     for schema, key in _TOUCH:
         ident = f"{schema}|{key}"
+        if ident == _IGNORE and ident not in original and ident not in applied:
+            continue      # recorded by a version before 2.7, which left it alone
         if ident not in original or ident not in applied:
             raise RuntimeError("HelloShard's GNOME proxy recovery file is incomplete; settings were left untouched.")
         live = _get(schema, key)
@@ -206,8 +233,9 @@ def _restore_locked():
     return "restored" if changed else "kept"
 
 
-def proxy_enable(addr):
-    """Apply a GNOME manual HTTP proxy after durably recording its baseline."""
+def proxy_enable(addr, skip=()):
+    """Apply a GNOME manual HTTP proxy after durably recording its baseline.
+    `skip` are the exceptions to add to GNOME's own."""
     _ensure_gnome()
     with _state_lock():
         if _read_baseline() is not None:
@@ -234,18 +262,27 @@ def proxy_enable(addr):
             # Our own address with no recovery file can only be a leftover.
             # Restoring it later would leave GNOME on a dead proxy.
             original[f"{_ROOT}|mode"] = "'none'"
+        applied[_IGNORE] = _ignore_hosts(original[_IGNORE], skip)
         old_mode = original[f"{_ROOT}|mode"]
         old_autoconfig = original[f"{_ROOT}|autoconfig-url"]
-        _write_baseline({
+        data = {
             "version": _VERSION,
             "original": original,
             "applied": applied,
-        })
+        }
+        _write_baseline(data)
         try:
             # Mode comes first in _TOUCH and is set last here, so apps never see
             # manual mode with somebody else's old host and port.
             for schema, key in reversed(_TOUCH):
                 _set(schema, key, applied[f"{schema}|{key}"])
+            # Restore compares the live list with this record: keep it in the
+            # form gsettings reports.
+            reported = _get(_ROOT, "ignore-hosts")
+            if reported != applied[_IGNORE] and _parse_list(reported) == _parse_list(
+                    applied[_IGNORE]):
+                applied[_IGNORE] = reported
+                _write_baseline(data)
         except (OSError, subprocess.SubprocessError) as exc:
             try:
                 _restore_locked()
@@ -254,6 +291,30 @@ def proxy_enable(addr):
             raise RuntimeError(f"Could not apply the GNOME desktop proxy: {exc}") from exc
         return (old_autoconfig[1:-1]
                 if old_mode == "'auto'" and len(old_autoconfig) >= 2 else None)
+
+
+def proxy_update_skip(skip):
+    """Change the exceptions while the proxy is on. Leaves GNOME's list alone,
+    and returns False, if something else changed it meanwhile."""
+    _ensure_gnome()
+    with _state_lock():
+        data = _read_baseline()
+        if data is None or _IGNORE not in data.get("original", {}):
+            return False
+        applied = data["applied"]
+        if _get(_ROOT, "ignore-hosts") != applied.get(_IGNORE):
+            return False
+        value = _ignore_hosts(data["original"][_IGNORE], skip)
+        if value == applied[_IGNORE]:
+            return True
+        applied[_IGNORE] = value
+        _write_baseline(data)
+        _set(_ROOT, "ignore-hosts", value)
+        reported = _get(_ROOT, "ignore-hosts")
+        if reported != value and _parse_list(reported) == _parse_list(value):
+            applied[_IGNORE] = reported
+            _write_baseline(data)
+        return True
 
 
 def proxy_restore():

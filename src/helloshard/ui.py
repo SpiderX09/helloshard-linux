@@ -5,6 +5,7 @@ import atexit
 import errno
 import locale
 import queue
+import re
 import signal
 import sys
 import threading
@@ -18,7 +19,8 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from helloshard import APP_ID, REPOSITORY, __version__  # noqa: E402
-from helloshard import apps, autostart, diagnostics, finder, learned, shaping, updates  # noqa: E402
+from helloshard import (  # noqa: E402
+    apps, autostart, diagnostics, finder, learned, shaping, skiplist, updates)
 from helloshard.i18n import _, ngettext  # noqa: E402
 from helloshard.dns import secure_dns_failures, validate_custom_doh_url  # noqa: E402
 from helloshard.linuxprefs import load_custom_doh_url, save_custom_doh_url  # noqa: E402
@@ -115,6 +117,8 @@ class Window(Adw.ApplicationWindow):
 
         self.settings = load_linux_settings() or default_settings()
         self.doh_url = load_custom_doh_url()
+        self.skip_sites = skiplist.load()
+        self._skip_applied = None
 
         self._build()
         self.set_default_size(max(DEFAULT_WIDTH, self.narrow_below + 40), 720)
@@ -182,6 +186,9 @@ class Window(Adw.ApplicationWindow):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda _a, _p, h=handler: h())
             self.add_action(action)
+        skip = Gio.SimpleAction.new("skip-site", GLib.VariantType.new("s"))
+        skip.connect("activate", lambda _a, p: self.skip_site(p.get_string()))
+        self.add_action(skip)
         page = Gio.SimpleAction.new("page", GLib.VariantType.new("s"))
         page.connect("activate",
                      lambda _a, p: self.stack.set_visible_child_name(p.get_string()))
@@ -325,6 +332,7 @@ class Window(Adw.ApplicationWindow):
         group.add(self.set_port)
         page.add(group)
         page.add(self._build_apps_group())
+        page.add(self._build_skip_group())
 
         group = Adw.PreferencesGroup(
             title=_("DNS"),
@@ -378,9 +386,117 @@ class Window(Adw.ApplicationWindow):
         for row, prop in ((self.set_method, "selected"), (self.set_frag, "value"), (self.set_port, "value"),
                           (self.set_doh, "active"), (self.set_verbose, "active"),
                           (self.set_fallback, "active"),
-                          (self.set_updates, "active"), (self.set_url, "text")):
+                          (self.set_updates, "active"), (self.set_url, "text"),
+                          (self.set_skip_local, "active")):
             row.connect(f"notify::{prop}", lambda *_args: self._settings_edited())
         return page
+
+    # ── Sites that skip HelloShard ───────────────────────────────────────────
+    def _build_skip_group(self):
+        self.skip_group = Adw.PreferencesGroup(
+            title=_("Sites That Skip HelloShard"),
+            description=_("These open directly, as if HelloShard were off. Add sites "
+                          "that do not work through it, or that you want to reach "
+                          "directly. A site’s subdomains skip it too."))
+        self.set_skip_local = Adw.SwitchRow(
+            title=_("Local network"),
+            subtitle=_("Your router, printers and other devices nearby"))
+        self.skip_entry = Adw.EntryRow(title=_("Add a site, such as mybank.com"),
+                                       show_apply_button=True,
+                                       input_purpose=Gtk.InputPurpose.URL)
+        self.skip_entry.connect("apply", self._on_skip_entry)
+        self.skip_entry.connect("entry-activated", self._on_skip_entry)
+        self.skip_group.add(self.set_skip_local)
+        self.skip_group.add(self.skip_entry)
+        self.skip_rows = []
+        self._refresh_skip_rows()
+        return self.skip_group
+
+    def _refresh_skip_rows(self):
+        for row in self.skip_rows:
+            self.skip_group.remove(row)
+        self.skip_rows = []
+        for site in self.skip_sites:
+            row = Adw.ActionRow(title=GLib.markup_escape_text(site))
+            remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                                tooltip_text=_("Remove"), css_classes=["flat"])
+            remove.update_property([Gtk.AccessibleProperty.LABEL],
+                                   [_("Remove {site}").format(site=site)])
+            remove.connect("clicked", lambda _b, s=site: self.unskip_site(s))
+            row.add_suffix(remove)
+            self.skip_group.add(row)
+            self.skip_rows.append(row)
+        # The entry stays last.
+        self.skip_group.remove(self.skip_entry)
+        self.skip_group.add(self.skip_entry)
+
+    def _on_skip_entry(self, *_args):
+        if self.skip_site(self.skip_entry.get_text()):
+            self.skip_entry.set_text("")
+            self.skip_entry.remove_css_class("error")
+        else:
+            self.skip_entry.add_css_class("error")
+
+    def skip_site(self, text):
+        """Add a site to the list. False, with a message, if it cannot be."""
+        site = skiplist.clean(text)
+        if site is None:
+            self._toast(_("Enter a site name, such as example.org, or an address"))
+            return False
+        if site in self.skip_sites:
+            self._toast(_("{site} already skips HelloShard").format(site=site))
+            return True
+        if len(self.skip_sites) >= skiplist.MAX_SITES:
+            self._toast(_("The list is full"))
+            return False
+        self._change_skip_sites(self.skip_sites + [site])
+        self._toast(_("{site} now skips HelloShard").format(site=site))
+        return True
+
+    def unskip_site(self, site):
+        self._change_skip_sites([s for s in self.skip_sites if s != site])
+        toast = Adw.Toast(title=GLib.markup_escape_text(
+            _("{site} goes through HelloShard again").format(site=site)),
+            button_label=_("Undo"))
+        toast.connect("button-clicked", lambda *_args: self.skip_site(site))
+        self.toasts.add_toast(toast)
+
+    def _change_skip_sites(self, sites):
+        try:
+            skiplist.save(sites)
+        except OSError as exc:
+            self._toast(_("Could not save the list: {reason}").format(reason=exc.strerror))
+            return
+        self.skip_sites = sites
+        self._refresh_skip_rows()
+        self._apply_skip()
+
+    def _apply_skip(self):
+        """Hand the list to the proxy, and to GNOME while the proxy is on."""
+        entries = tuple(skiplist.everything(self.skip_sites, self.settings["skip_local"]))
+        if entries == self._skip_applied:
+            return
+        self._skip_applied = entries
+        if not self.proxy.has_session:
+            self.proxy.set_skip(entries)
+            return
+
+        def work():
+            if not self.proxy.set_skip(entries):
+                GLib.idle_add(self._toast, _("Another app changed GNOME’s proxy "
+                                             "exceptions, so they were left alone"))
+        threading.Thread(target=work, daemon=True).start()
+
+    @staticmethod
+    def _site_in(entry):
+        """The site an Activity entry is about, or None."""
+        for pattern in (r"^→\s+(\S+?)(?::\d+)?(?:\s+\(HTTP\))?$", r"^CONNECT\s+(\S+):\d+$",
+                        r"^(\S+): ", r"^Could not reach (\S+)$",
+                        r"^No method gets through to (\S+)$"):
+            found = re.match(pattern, entry.text.strip())
+            if found:
+                return skiplist.clean(found.group(1))
+        return None
 
     # ── Apps that ignore the proxy ───────────────────────────────────────────
     def _build_apps_group(self):
@@ -809,6 +925,7 @@ class Window(Adw.ApplicationWindow):
         self.set_verbose.set_active(self.settings["verbose"])
         self.set_fallback.set_active(self.settings["dns_fallback"])
         self.set_updates.set_active(self.settings["check_updates"])
+        self.set_skip_local.set_active(self.settings["skip_local"])
         self.set_url.set_text(self.doh_url)
         self._loading = False
         self._refresh_settings_ui()
@@ -825,6 +942,7 @@ class Window(Adw.ApplicationWindow):
             "verbose": self.set_verbose.get_active(),
             "dns_fallback": self.set_fallback.get_active(),
             "check_updates": self.set_updates.get_active(),
+            "skip_local": self.set_skip_local.get_active(),
         }
         self.doh_url = self.set_url.get_text().strip()
         self._refresh_settings_ui()
@@ -900,6 +1018,7 @@ class Window(Adw.ApplicationWindow):
         self.set_method.set_subtitle(shaping.explanation(method))
         self.set_learned.set_visible(method == shaping.AUTO)
         self._refresh_learned()
+        self._apply_skip()
         for widget in (self.set_url, self.url_note):
             (widget.add_css_class if error else widget.remove_css_class)("error")
         (self.url_note.remove_css_class if error
@@ -1185,7 +1304,10 @@ class Window(Adw.ApplicationWindow):
         row.count = Gtk.Label(css_classes=["caption", "dim-label", "numeric"])
         row.time = Gtk.Label(valign=Gtk.Align.START, margin_top=2,
                              css_classes=["caption", "dim-label", "numeric"])
-        for widget in (row.icon, row.text, row.count, row.time):
+        row.more = Gtk.MenuButton(icon_name="view-more-symbolic", valign=Gtk.Align.START,
+                                  css_classes=["flat", "circular"],
+                                  tooltip_text=_("More Options"))
+        for widget in (row.icon, row.text, row.count, row.time, row.more):
             row.append(widget)
         item.set_child(row)
         item.set_activatable(False)
@@ -1200,6 +1322,14 @@ class Window(Adw.ApplicationWindow):
         row.text.set_label(entry.text.removeprefix("→").strip())
         row.count.set_label(f"×{entry.count}" if entry.count > 1 else "")
         row.time.set_label(entry.time)
+        site = Window._site_in(entry)
+        row.more.set_visible(site is not None)
+        if site is not None:
+            menu = Gio.Menu()
+            item = Gio.MenuItem.new(_("Skip HelloShard for {site}").format(site=site), None)
+            item.set_action_and_target_value("win.skip-site", GLib.Variant("s", site))
+            menu.append_item(item)
+            row.more.set_menu_model(menu)
 
     # ── Small actions ────────────────────────────────────────────────────────
     def _toast(self, text, seconds=4):

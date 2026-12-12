@@ -231,7 +231,7 @@ def test_doh_url_validation():
 # ── Session and system proxy ─────────────────────────────────────────────────
 
 def test_stop_ends_open_connections_promptly(monkeypatch):
-    monkeypatch.setattr(server_module, "proxy_enable", lambda addr: None)
+    monkeypatch.setattr(server_module, "proxy_enable", lambda addr, skip=(): None)
     monkeypatch.setattr(server_module, "proxy_restore", lambda: "restored")
     quiet = _serve(lambda sock: sock.recv(1))
     server = server_module.ProxyServer()
