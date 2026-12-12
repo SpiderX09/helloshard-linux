@@ -72,7 +72,7 @@ jobs:
             > flathub/io.github.SpiderX09.HelloShard.yml
           lint() {
             flatpak run --command=flatpak-builder-lint --filesystem="$PWD" org.flatpak.Builder \
-              --user-exceptions packaging/flathub/lint-exceptions.json "$@"
+              --exceptions --user-exceptions packaging/flathub/lint-exceptions.json "$@"
           }
           lint manifest flathub/io.github.SpiderX09.HelloShard.yml
           lint manifest packaging/flatpak/io.github.SpiderX09.HelloShard.yml
