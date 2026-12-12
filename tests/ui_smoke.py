@@ -23,6 +23,18 @@ os.environ.update(GSETTINGS_BACKEND="keyfile", XDG_CURRENT_DESKTOP="GNOME",
 sys.path.insert(0, os.environ.get("HELLOSHARD_TEST_SRC")
                 or os.path.join(os.path.dirname(__file__), "..", "src"))
 
+# A stand-in app for "Apps That Ignore the Proxy". It records the proxy it
+# was given. Written before GLib starts, so its list of apps includes it.
+_OPENED = os.path.join(_HOME, "opened.txt")
+_APPS = os.path.join(os.environ["XDG_DATA_HOME"], "applications")
+os.makedirs(_APPS)
+with open(os.path.join(_HOME, "smoke-chat"), "w") as _script:
+    _script.write(f"#!/bin/sh\nprintf '%s|%s' \"$https_proxy\" \"$*\" > {_OPENED}\n")
+os.chmod(os.path.join(_HOME, "smoke-chat"), 0o755)
+with open(os.path.join(_APPS, "smoke-chat.desktop"), "w") as _entry:
+    _entry.write("[Desktop Entry]\nType=Application\nName=Smoke Chat\n"
+                 f"Exec={_HOME}/smoke-chat %U\nIcon=dialog-information\n")
+
 import helloshard.ui as ui  # noqa: E402
 from helloshard.i18n import _  # noqa: E402
 from gi.repository import GLib  # noqa: E402
@@ -127,6 +139,38 @@ def steps():
     assert ui.autostart.is_enabled()
     w.set_login.set_active(False)
     assert not ui.autostart.is_enabled()
+
+    if ui.apps.available():
+        # Add the stand-in app through the chooser, open it through
+        # HelloShard, switch on the Chromium option, and remove it.
+        dialog = w.choose_app()
+        yield 300
+        listbox = find_widget(dialog, ui.Gtk.ListBox)
+        row = listbox.get_first_child()
+        while row is not None and getattr(row, "app_info", None) is not None \
+                and row.app_info.get_id() != "smoke-chat.desktop":
+            row = row.get_next_sibling()
+        assert row is not None and row.app_info.get_id() == "smoke-chat.desktop"
+        listbox.emit("row-activated", row)
+        yield from until(lambda: len(w.app_rows) == 1)
+        (launcher,) = ui.apps.added()
+        assert (launcher.opens, launcher.name, launcher.chromium) == (
+            "smoke-chat.desktop", "Smoke Chat", False)
+        w._open_added(launcher)
+        yield from until(lambda: os.path.exists(_OPENED) and os.path.getsize(_OPENED), 20)
+        with open(_OPENED) as opened:
+            given = opened.read()
+        assert given == f"http://127.0.0.1:{w.running_with.port}|", given
+        find_widget(w.app_rows[0], ui.Adw.SwitchRow).set_active(True)
+        assert ui.apps.added()[0].chromium
+        os.remove(_OPENED)
+        w._open_added(ui.apps.added()[0])
+        yield from until(lambda: os.path.exists(_OPENED) and os.path.getsize(_OPENED), 20)
+        with open(_OPENED) as opened:
+            assert opened.read().endswith(
+                f"|--proxy-server=http://127.0.0.1:{w.running_with.port}")
+        w._remove_app(ui.apps.added()[0])
+        assert ui.apps.added() == [] and w.app_rows == []
 
     w._reset_settings()
     assert w.settings["welcomed"] and w.settings["fragment"] == 2

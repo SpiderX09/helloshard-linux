@@ -76,6 +76,11 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="2.5.0" date="2026-12-12">
+      <description>
+        <p>Apps that ignore GNOME's proxy setting, such as Steam, Discord or VS Code, can be opened through HelloShard from your apps menu. This needs the deb version.</p>
+      </description>
+    </release>
     <release version="2.4.1" date="2026-12-12">
       <description>
         <p>With both the deb and the Flatpak installed, neither removes the other's login entry.</p>
