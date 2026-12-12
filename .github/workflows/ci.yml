@@ -62,6 +62,13 @@ jobs:
           # Names Flathub, so installing the bundle can fetch the runtime.
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
             repo helloshard.flatpak io.github.SpiderX09.HelloShard
+      - name: Flathub's checks
+        run: |
+          lint() { flatpak run --command=flatpak-builder-lint org.flatpak.Builder "$@" || true; }
+          echo "== manifest"; lint manifest packaging/flatpak/io.github.SpiderX09.HelloShard.yml
+          echo "== appstream"; lint appstream packaging/io.github.SpiderX09.HelloShard.metainfo.xml
+          echo "== build"; lint builddir build
+          echo "== repo"; lint repo repo
       - uses: actions/upload-artifact@v4
         with:
           name: flatpak
