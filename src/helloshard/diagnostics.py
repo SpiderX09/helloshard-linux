@@ -27,6 +27,7 @@ _KINDS = (
     ("Could not restore", "restore failed"),
     ("stopped unexpectedly", "stopped unexpectedly"),
     ("Connection limit", "connection limit reached"),
+    ("No method gets through", "blocked whatever the method"),
 )
 
 
@@ -61,8 +62,9 @@ def _package():
     return "source"
 
 
-def report(settings, custom_resolver, running, total, problems, toolkit):
-    """`problems` maps each kind to its count."""
+def report(settings, custom_resolver, running, total, problems, toolkit, remembered=0):
+    """`problems` maps each kind to its count. `remembered` is how many sites
+    Automatic keeps a method for: the count only, never the sites."""
     def onoff(value):
         return "on" if value else "off"
 
@@ -74,6 +76,7 @@ def report(settings, custom_resolver, running, total, problems, toolkit):
         f"Python: {platform.python_version()}, {toolkit}",
         f"Proxy: {onoff(running)}, {total} connections",
         f"Method: {settings['method']}, piece size {settings['fragment']}",
+        f"Remembered sites: {remembered}",
         f"Default port: {'yes' if settings['port'] == 8881 else 'no'}",
         f"Secure DNS: {onoff(not settings['no_doh'])}",
         f"Ordinary DNS as backup: {onoff(settings['dns_fallback'])}",

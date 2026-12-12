@@ -6,6 +6,22 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.6.0 — 2026-12-12
+
+### New
+
+- **Automatic method.** One method rarely suits every site. With Automatic,
+  a connection that a filter resets or silences is quietly redone with the
+  next method (Name split, then Record split, Small pieces, and Record split
+  + pieces), and the method that gets through is remembered for that site.
+  Activity shows each change. It is the default for new installs; if you
+  chose a method before, it is kept: pick Automatic in Settings to try it.
+- **Remembered sites** in Settings shows how many sites need another method,
+  and can forget them. The list stays on your computer; diagnostics give the
+  count only.
+- **Find What Works** with Automatic remembers the method it finds for the
+  site, instead of offering to switch every site to it.
+
 ## 2.5.0 — 2026-12-12
 
 ### New

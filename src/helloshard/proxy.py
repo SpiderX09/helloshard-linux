@@ -15,10 +15,10 @@ import time
 
 from helloshard.config import (
     BUFFER, CLIENT_HELLO_TIMEOUT, CONNECT_TIMEOUT, HALF_CLOSE_TIMEOUT,
-    REQUEST_HEADER_TIMEOUT, _HOP_BY_HOP,
+    REPLY_WAIT, REQUEST_HEADER_TIMEOUT, _HOP_BY_HOP,
 )
 from helloshard.dns import resolve_doh
-from helloshard.shaping import PIECES, send_hello
+from helloshard.shaping import AUTO, METHODS, PIECES, USES_PIECE_SIZE, send_hello
 
 _POLL_SECONDS = 15.0
 
@@ -174,9 +174,85 @@ def _first_record_size(data):
     return 5 + int.from_bytes(data[3:5], "big") if len(data) >= 5 else 6
 
 
+def _method_name(method, frag):
+    name = METHODS[method][0]
+    return f"{name} ({frag} B)" if method in USES_PIECE_SIZE else name
+
+
+def _first_to_speak(client, remote, early):
+    """'client' or 'remote': which side sends first. TLS clients do; SSH and
+    mail servers do."""
+    if early:
+        return "client"
+    poller = select.poll()
+    poller.register(client, select.POLLIN)
+    poller.register(remote, select.POLLIN)
+    ready = {fd for fd, _event in poller.poll()}
+    return "client" if client.fileno() in ready else "remote"
+
+
+def _automatic(client, remote, host, port, frag, log_q, early, connect, track, memory):
+    """Send the ClientHello each way in turn until the site answers.
+
+    Returns (remote, start) to relay, or (None, None) when nothing got through
+    and the client has been answered. A server that answers with anything but
+    a TLS handshake, or not at all, or resets, counts as blocked; the
+    connection is replaced by a fresh one for the next try.
+    """
+    if _first_to_speak(client, remote, early) == "remote":
+        return remote, None
+    first = _read_client_hello(client, early)
+    if not first:
+        return remote, lambda: _shutdown(remote, socket.SHUT_WR)
+    if not is_client_hello(first):
+        return remote, lambda: remote.sendall(first)
+    size = _first_record_size(first)
+    hello, rest = first[:size], first[size:]
+    known = memory.get(host) is not None
+    tries = memory.order(host, frag)
+    reply = None
+    for index, (method, piece) in enumerate(tries):
+        if index:
+            try:
+                remote = connect()
+            except Exception as e:
+                log_q.put(("ERROR", f"Could not connect to {host}:{port} -> {e}"))
+                return None, None
+            track(remote)
+        try:
+            send_hello(remote, hello, method, piece)
+            if rest:
+                remote.sendall(rest)
+            reply = remote.recv(BUFFER) if _readable(remote, REPLY_WAIT) else None
+        except OSError:
+            reply = b""
+        if reply and reply[:1] == b"\x16":
+            if (index or known) and memory.worked(host, method, piece):
+                log_q.put(("INFO", f"{host}: {_method_name(method, piece)} gets "
+                                   "through, remembered for this site"))
+            elif known:
+                log_q.put(("DEBUG", f"{host}: using {_method_name(method, piece)} (learned)"))
+            client.sendall(reply)
+            return remote, None
+        last = index + 1 == len(tries)
+        if not last:
+            why = "got no answer" if reply is None else "was blocked"
+            log_q.put(("WARNING", f"{host}: {_method_name(method, piece)} {why}, "
+                                  f"trying {_method_name(*tries[index + 1])}"))
+        if not (last and reply):
+            try: remote.close()
+            except OSError: pass
+    log_q.put(("ERROR", f"No method gets through to {host}"))
+    if reply:
+        # Whatever the site said, such as a TLS alert, is the client's to see.
+        client.sendall(reply)
+        return remote, None
+    return None, None
+
+
 def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None, fallback=False,
                    shape=PIECES,
-                   early=b"", track=None):
+                   early=b"", track=None, memory=None):
     remote = None
     try:
         try:
@@ -191,6 +267,32 @@ def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None, fallb
         try:
             client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
         except OSError:
+            return
+
+        if shape == AUTO:
+            if memory is None:
+                from helloshard.learned import shared
+                memory = shared()
+            opened = [remote]
+
+            def connect():
+                sock = connect_remote(host, port, use_doh, log_q, doh_url=doh_url,
+                                      fallback=fallback)
+                opened.append(sock)
+                return sock
+
+            chosen = None
+            try:
+                chosen, start = _automatic(client, remote, host, port, frag, log_q, early,
+                                           connect, track or (lambda sock: None), memory)
+            finally:
+                for sock in opened:
+                    if sock is not chosen:
+                        try: sock.close()
+                        except OSError: pass
+            remote = chosen
+            if remote is not None:
+                relay(client, remote, start)
             return
 
         def send_first():
@@ -394,7 +496,7 @@ def _refuse_loop(client, log_q):
 
 def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None, fallback=False,
                   shape=PIECES,
-                  track=None):
+                  track=None, memory=None):
     """Serve one client connection and refuse loops back to our own port."""
     try:
         raw = b""
@@ -448,7 +550,7 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None, 
             log_q.put(("INFO", f"CONNECT  {host}:{port}"))
             handle_connect(client, host, port, use_doh, frag, log_q,
                            doh_url=doh_url, fallback=fallback, early=body, track=track,
-                           shape=shape)
+                           shape=shape, memory=memory)
         else:
             target = _http_target(url)
             if target is None:

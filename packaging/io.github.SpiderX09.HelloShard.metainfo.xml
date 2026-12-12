@@ -76,6 +76,11 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="2.6.0" date="2026-12-12">
+      <description>
+        <p>A new method, Automatic, is the default for new installs. When a site's connection is blocked, it tries the next way of splitting and remembers, for that site, the one that gets through.</p>
+      </description>
+    </release>
     <release version="2.5.0" date="2026-12-12">
       <description>
         <p>Apps that ignore GNOME's proxy setting, such as Steam, Discord or VS Code, can be opened through HelloShard from your apps menu. This needs the deb version.</p>

@@ -123,6 +123,36 @@ def steps():
     use.emit("clicked")
     yield from until(lambda: w.state == ui.ON
                      and w.running_with.method == ui.shaping.SPLIT_NAME)
+    assert not w.set_learned.get_visible()
+
+    # Automatic: Find What Works fills its memory, and Settings can empty it.
+    w.set_method.set_selected(ui.shaping.AUTO)
+    assert w.set_frag.get_visible() and w.set_learned.get_visible()
+    assert not w.forget.get_sensitive()
+    ui.finder.find = lambda name, *a, report=None, **k: [
+        (report(r), r)[1] for r in (ui.finder.Attempt(m, f, m == ui.shaping.RECORDS, 0.2,
+                                                   "" if m == ui.shaping.RECORDS else "reset")
+                                 for m, f in ui.finder.candidates(True))]
+    w.lookup_action("find-what-works").activate(None)
+    yield from until(lambda: dialogs() is not None)
+    dialog = dialogs()
+    yield 300
+    entry = find_widget(dialog, ui.Adw.EntryRow)
+    entry.set_text("blocked.example")
+    entry.emit("entry-activated")
+    yield from until(lambda: ui.learned.shared().get("blocked.example")
+                     == (ui.shaping.RECORDS, 0))
+    assert not find_widget(dialog, ui.Gtk.Button, _("Use This Method")).get_visible()
+    dialog.close()
+    yield from until(lambda: w.forget.get_sensitive())
+    assert "1" in w.set_learned.get_subtitle()
+    w.forget.emit("clicked")
+    yield from until(lambda: not w.forget.get_sensitive())
+    assert len(ui.learned.shared()) == 0
+    w._banner_action()
+    yield from until(lambda: w.state == ui.ON
+                     and w.running_with.method == ui.shaping.AUTO)
+    assert w.row_frag.get_subtitle() == _("Automatic")
 
     w._dns_blocked = True
     w._refresh_banner()
@@ -174,7 +204,7 @@ def steps():
 
     w._reset_settings()
     assert w.settings["welcomed"] and w.settings["fragment"] == 2
-    assert w.settings["method"] == ui.shaping.PIECES
+    assert w.settings["method"] == ui.shaping.AUTO
     w._copy_diagnostics()
 
     w._on_toggle()
