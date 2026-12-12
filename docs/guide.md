@@ -104,7 +104,7 @@ Rules about getting around network filters differ by place and by network. Check
 
 ## Troubleshooting
 
-**A site is still blocked.** Press **Site Still Blocked?** on Home and test the site. Switch to the method it suggests, then restart the browser. If nothing gets through, the result says why.
+**A site is still blocked.** Press **Site Still Blocked?** on Home and test the site. With Automatic, HelloShard remembers the method that works; with another method, switch to the one it suggests. Then restart the browser. If nothing gets through, the result says why.
 
 **"Secure DNS cannot be reached."** Check that you are online. If other apps work, your network is blocking secure DNS. Try a custom resolver, or allow ordinary DNS as a backup if you accept that your network can read and alter lookups.
 
@@ -167,6 +167,7 @@ Its settings are in `~/.var/app/io.github.SpiderX09.HelloShard/config/sniper/`, 
 | `src/helloshard/i18n.py`, `po/` | Translations |
 | `packaging/` | The Debian package, icons, desktop entry and app description (metainfo) |
 | `packaging/flatpak/` | The Flatpak manifest |
+| `packaging/flathub/` | Turns that manifest into the form Flathub's linter checks in CI. HelloShard is not on Flathub. |
 | `packaging/translations.py` | Keeping the translation files up to date |
 | `packaging/apt/` | The apt repository: builder, signing key, sources file |
 | `tests/` | Automated tests; `flatpak_test.sh` checks the installed Flatpak from outside its sandbox |
@@ -187,7 +188,7 @@ python3 packaging/translations.py status          # how much is translated
 python3 packaging/translations.py check           # finds mistakes; the tests run it too
 ```
 
-Keep each `{placeholder}` exactly as it is, and keep the `_` in menu texts such as `_Cancel` before the letter that should be the keyboard shortcut. Also add the language's name, written in that language, to `NAMES` in `src/helloshard/i18n.py`, for the Language setting. Texts you leave empty appear in English. To try the app in a language without changing your desktop, run `LANGUAGE=fr python3 src/run_helloshard.py`.
+Keep each `{placeholder}` exactly as it is, and keep the `_` in menu texts such as `_Cancel` before the letter that should be the keyboard shortcut. Also add the language's name, written in that language, to `NAMES` in `src/helloshard/i18n.py`, for the Language setting. Texts you leave empty appear in English. To try the app in a language without changing your desktop, run `LANGUAGE=fr python3 src/run_helloshard.py`, with **Settings → Language** on **Same as the system**.
 
 When you change interface text in the code, run `python3 packaging/translations.py update` to refresh the template and every language file.
 

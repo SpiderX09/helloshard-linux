@@ -63,8 +63,9 @@ jobs:
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
             repo helloshard.flatpak io.github.SpiderX09.HelloShard
       - name: Flathub's checks
-        # Screenshots are copied by Flathub's own build server, so their two
-        # errors only appear here (packaging/flathub/lint-exceptions.json).
+        # A quality check only: HelloShard is not on Flathub. Its two
+        # screenshot errors can only be cleared by Flathub's own build server
+        # (packaging/flathub/lint-exceptions.json).
         run: |
           mkdir flathub
           python3 packaging/flathub/make-manifest.py v0.0.0 \
