@@ -56,7 +56,8 @@ def _distribution():
 
 def _package():
     if in_flatpak():
-        return "Flatpak"
+        from helloshard.updates import from_flathub
+        return "Flatpak from Flathub" if from_flathub() else "Flatpak"
     if str(Path(__file__)).startswith("/usr/lib/helloshard-linux/"):
         return "deb"
     return "source"

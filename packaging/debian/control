@@ -1,5 +1,5 @@
 Package: helloshard-linux
-Version: 2.8.0
+Version: 2.8.1
 Section: net
 Priority: optional
 Architecture: all
@@ -7,7 +7,7 @@ Maintainer: SpiderX09 <229535700+SpiderX09@users.noreply.github.com>
 Depends: python3, python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.5), libglib2.0-bin
 Conflicts: sniper-linux
 Replaces: sniper-linux
-Homepage: https://github.com/SpiderX09/helloshard-linux
+Homepage: https://github.com/SpiderX09/HelloShard
 Description: Open sites that your network blocks by name
  HelloShard is a local proxy for GNOME that splits the TLS ClientHello into
  small pieces, so simple filters cannot read the name of the site. It can also

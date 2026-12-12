@@ -6,6 +6,7 @@ release number, sends nothing about the user, and downloads nothing.
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.request
 from pathlib import Path
@@ -13,12 +14,18 @@ from pathlib import Path
 from helloshard import REPOSITORY, __version__
 
 RELEASES_URL = f"{REPOSITORY}/releases/latest"
-_API_URL = "https://api.github.com/repos/SpiderX09/helloshard-linux/releases/latest"
+_API_URL = "https://api.github.com/repos/SpiderX09/HelloShard/releases/latest"
 _MAX_REPLY = 1 << 20
 
 
 # Added by the package; the user may delete it to stop updates from apt.
 APT_SOURCES = Path("/etc/apt/sources.list.d/helloshard.sources")
+
+
+def from_flathub():
+    """True in the Flathub build, whose manifest says so. Flathub delivers
+    its updates, so HelloShard never asks GitHub for them there."""
+    return os.environ.get("HELLOSHARD_UPDATES") == "flathub"
 
 
 def comes_with_system_updates():

@@ -62,6 +62,23 @@ jobs:
           # Names Flathub, so installing the bundle can fetch the runtime.
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
             repo helloshard.flatpak io.github.SpiderX09.HelloShard
+      - name: Flathub's checks
+        # Screenshots are copied by Flathub's own build server, so their two
+        # errors only appear here (packaging/flathub/lint-exceptions.json).
+        run: |
+          mkdir flathub
+          python3 packaging/flathub/make-manifest.py v0.0.0 \
+            ${{ github.event.pull_request.head.sha || github.sha }} \
+            > flathub/io.github.SpiderX09.HelloShard.yml
+          lint() {
+            flatpak run --command=flatpak-builder-lint --filesystem="$PWD" org.flatpak.Builder \
+              --exceptions --user-exceptions packaging/flathub/lint-exceptions.json "$@"
+          }
+          lint manifest flathub/io.github.SpiderX09.HelloShard.yml
+          lint manifest packaging/flatpak/io.github.SpiderX09.HelloShard.yml
+          lint appstream packaging/io.github.SpiderX09.HelloShard.metainfo.xml
+          lint builddir build
+          lint repo repo
       - uses: actions/upload-artifact@v4
         with:
           name: flatpak

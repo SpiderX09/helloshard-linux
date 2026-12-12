@@ -138,3 +138,10 @@ def test_diagnostics_never_name_a_site():
     assert secret not in report
     assert "site unreachable ×1" in report and "other ×1" in report
     assert helloshard.__version__ in report
+
+
+def test_the_flathub_build_never_asks_github(monkeypatch):
+    monkeypatch.delenv("HELLOSHARD_UPDATES", raising=False)
+    assert not updates.from_flathub()
+    monkeypatch.setenv("HELLOSHARD_UPDATES", "flathub")
+    assert updates.from_flathub()

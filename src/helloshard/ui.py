@@ -709,8 +709,10 @@ class Window(Adw.ApplicationWindow):
 
     @staticmethod
     def _updates_row():
+        # Flathub brings updates itself, through GNOME Software.
         return Adw.SwitchRow(title=_("Check for updates"),
-                             subtitle=_("Asks GitHub once a day for the latest version"))
+                             subtitle=_("Asks GitHub once a day for the latest version"),
+                             visible=not updates.from_flathub())
 
     def _login_changed(self, row, *_args):
         try:
@@ -1230,7 +1232,8 @@ class Window(Adw.ApplicationWindow):
         self.banner.set_revealed(True)
 
     def _check_updates(self):
-        if not (self.settings["check_updates"] and self.settings["welcomed"]):
+        if updates.from_flathub() or not (self.settings["check_updates"]
+                                          and self.settings["welcomed"]):
             return
 
         def found(version):
