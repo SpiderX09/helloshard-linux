@@ -6,6 +6,22 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.9.0 — 2026-12-12
+
+### New
+
+- **Quick Settings toggle.** The deb adds a HelloShard toggle to GNOME's
+  menu at the top right. It turns the proxy on and off without opening the
+  window, starting HelloShard in the background if needed, and shows an
+  icon in the top bar while the proxy is on. It is a GNOME Shell extension:
+  log out and back in after upgrading, then turn it on in the Extensions
+  app. See the [guide](docs/guide.md#quick-settings-toggle).
+
+### Changed
+
+- New screenshots, and the app's description in Russian for software
+  centres.
+
 ## 2.8.1 — 2026-12-12
 
 ### Changed
