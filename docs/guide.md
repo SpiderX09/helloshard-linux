@@ -198,6 +198,4 @@ When you change interface text in the code, run `python3 packaging/translations.
 
 GitHub then tests it, builds the package and the Flatpak, publishes the release and updates the apt repository. The repository lives in a release named `apt`, a prerelease that is never marked latest, because networks that block GitHub Pages usually still allow GitHub release downloads. A copy also goes to GitHub Pages for 2.2.0, which pointed there. The repository is signed with the key in the `APT_SIGNING_KEY` secret. Its public half is `packaging/apt/helloshard-archive-keyring.asc`, which the package installs, and the release fails if the two do not match.
 
-For Flathub, the manifest in the `flathub/io.github.SpiderX09.HelloShard` repository names the release tag and its commit. Make it with `python3 packaging/flathub/make-manifest.py v2.8.1 $(git rev-parse v2.8.1)`, and change it there through a pull request; Flathub builds and publishes it once that is merged. CI checks the same manifest with Flathub's linter on every pull request here.
-
 A lost signing key cannot simply be replaced: installed copies trust only the old one. A new key has to ship in a release signed with the old key first.

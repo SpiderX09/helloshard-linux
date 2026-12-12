@@ -7,8 +7,8 @@ instead of this folder, and the app knows that Flathub brings its updates.
 
     python3 packaging/flathub/make-manifest.py v2.8.1 COMMIT > io.github.SpiderX09.HelloShard.yml
 
-The result goes into the github.com/flathub/io.github.SpiderX09.HelloShard
-repository.
+HelloShard is not on Flathub. CI uses this only to run Flathub's linter on
+the result, as a quality check.
 """
 from __future__ import annotations
 
