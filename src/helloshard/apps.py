@@ -273,12 +273,17 @@ def _turn_proxy_on():
 def desktop_app_info():
     """GioUnix.DesktopAppInfo where GLib has it (2.86 on), else Gio's."""
     import gi
+    from gi.repository import Gio, GLib
+
+    # GLib 2.80 already has a GioUnix, but a partial one whose methods
+    # cannot be called on an app; it moved there properly in 2.86.
+    if GLib.check_version(2, 86, 0) is not None:
+        return Gio.DesktopAppInfo
     try:
         gi.require_version("GioUnix", "2.0")
         from gi.repository import GioUnix
         return GioUnix.DesktopAppInfo
     except (ValueError, ImportError):
-        from gi.repository import Gio
         return Gio.DesktopAppInfo
 
 
