@@ -63,12 +63,20 @@ jobs:
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
             repo helloshard.flatpak io.github.SpiderX09.HelloShard
       - name: Flathub's checks
+        # Screenshots are copied by Flathub's own build server, so their two
+        # errors only appear here (packaging/flathub/lint-exceptions.json).
         run: |
-          lint() { flatpak run --command=flatpak-builder-lint org.flatpak.Builder "$@" || true; }
-          echo "== manifest"; lint manifest packaging/flatpak/io.github.SpiderX09.HelloShard.yml
-          echo "== appstream"; lint appstream packaging/io.github.SpiderX09.HelloShard.metainfo.xml
-          echo "== build"; lint builddir build
-          echo "== repo"; lint repo repo
+          python3 packaging/flathub/make-manifest.py v0.0.0 \
+            ${{ github.event.pull_request.head.sha || github.sha }} > flathub.yml
+          lint() {
+            flatpak run --command=flatpak-builder-lint --filesystem="$PWD" org.flatpak.Builder \
+              --user-exceptions packaging/flathub/lint-exceptions.json "$@"
+          }
+          lint manifest flathub.yml
+          lint manifest packaging/flatpak/io.github.SpiderX09.HelloShard.yml
+          lint appstream packaging/io.github.SpiderX09.HelloShard.metainfo.xml
+          lint builddir build
+          lint repo repo
       - uses: actions/upload-artifact@v4
         with:
           name: flatpak

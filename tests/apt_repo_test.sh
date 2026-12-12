@@ -28,7 +28,7 @@ sleep 1
 # 1. Installing the package adds the repository and its key.
 apt-get install -y --no-install-recommends ./dist/*.deb >/dev/null
 sources=/etc/apt/sources.list.d/helloshard.sources
-url=https://github.com/SpiderX09/helloshard-linux/releases/download/apt/
+url=https://github.com/SpiderX09/HelloShard/releases/download/apt/
 grep -qxF "URIs: $url" "$sources"
 test -s /usr/share/keyrings/helloshard-archive-keyring.asc
 

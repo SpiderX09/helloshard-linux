@@ -6,12 +6,12 @@
 
 **Open sites that your network blocks by name. One button, made for GNOME.**
 
-[![Latest release](https://img.shields.io/github/v/release/SpiderX09/helloshard-linux?label=release&color=6969bd)](https://github.com/SpiderX09/helloshard-linux/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/SpiderX09/HelloShard?label=release&color=6969bd)](https://github.com/SpiderX09/HelloShard/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-6969bd)](LICENSE)
 ![Ubuntu 24.04 and 26.04, or Flatpak](https://img.shields.io/badge/Ubuntu-24.04_|_26.04_|_Flatpak-fa675a)
 ![GTK 4](https://img.shields.io/badge/GTK_4-libadwaita-fa675a)
 
-[**Download**](https://github.com/SpiderX09/helloshard-linux/releases/latest) · [Guide](docs/guide.md) · [Changelog](CHANGELOG.md)
+[**Download**](https://github.com/SpiderX09/HelloShard/releases/latest) · [Guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
@@ -52,10 +52,10 @@ HelloShard needs a GNOME desktop.
 
 ### Ubuntu 24.04 or 26.04
 
-Download `helloshard-linux_2.8.0_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
+Download `helloshard-linux_2.8.1_all.deb` from [Releases](https://github.com/SpiderX09/HelloShard/releases/latest), then run:
 
 ```sh
-sudo apt install "$HOME/Downloads/helloshard-linux_2.8.0_all.deb"
+sudo apt install "$HOME/Downloads/helloshard-linux_2.8.1_all.deb"
 ```
 
 Open **HelloShard** from your apps and press the power button.
@@ -70,10 +70,10 @@ sudo apt purge helloshard-linux
 
 ### Other distributions: Flatpak
 
-On Fedora, Debian, Linux Mint, Arch and others with GNOME, use the Flatpak. Download `helloshard-linux_2.8.0_x86_64.flatpak` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
+On Fedora, Debian, Linux Mint, Arch and others with GNOME, use the Flatpak. Download `helloshard-linux_2.8.1_x86_64.flatpak` from [Releases](https://github.com/SpiderX09/HelloShard/releases/latest), then run:
 
 ```sh
-flatpak install --user "$HOME/Downloads/helloshard-linux_2.8.0_x86_64.flatpak"
+flatpak install --user "$HOME/Downloads/helloshard-linux_2.8.1_x86_64.flatpak"
 ```
 
 If Flatpak asks where to get the GNOME runtime from, add Flathub first: `flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`. The Flatpak does not update itself yet: the app tells you when a new version is out. Install either the Flatpak or the deb, not both; if both are installed, only one can run at a time.
@@ -84,14 +84,14 @@ To remove it: `flatpak uninstall --user io.github.SpiderX09.HelloShard`.
 
 ```sh
 sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 python3-pytest
-git clone https://github.com/SpiderX09/helloshard-linux
-cd helloshard-linux
+git clone https://github.com/SpiderX09/HelloShard
+cd HelloShard
 python3 src/run_helloshard.py     # run the app
 python3 -m pytest                 # run the tests
 bash packaging/build-deb.sh       # build the package into dist/
 ```
 
-The [guide](docs/guide.md#source-layout) explains how the code is laid out. Bug reports and ideas are welcome in [Issues](https://github.com/SpiderX09/helloshard-linux/issues).
+The [guide](docs/guide.md#source-layout) explains how the code is laid out. Bug reports and ideas are welcome in [Issues](https://github.com/SpiderX09/HelloShard/issues).
 
 ## Credits
 

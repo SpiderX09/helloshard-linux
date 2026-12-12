@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import os
 
-__version__ = "2.8.0"
+__version__ = "2.8.1"
 APP_ID = "io.github.SpiderX09.HelloShard"
-REPOSITORY = "https://github.com/SpiderX09/helloshard-linux"
+REPOSITORY = "https://github.com/SpiderX09/HelloShard"
 
 
 def in_flatpak():
