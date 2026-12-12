@@ -24,6 +24,7 @@ Press the power button to turn the proxy on, and press it again to turn it off. 
 | Allow ordinary DNS as a backup | Off | If sites stop loading because your network blocks secure DNS. Your network can then read and alter lookups. |
 | Custom resolver URL | Empty | To use your own DNS-over-HTTPS service, such as `https://dns.nextdns.io/your-profile-id`. |
 | Sites that skip HelloShard | Local network | For sites that do not work through HelloShard, or that you want to reach directly. See [Sites that skip HelloShard](#sites-that-skip-helloshard). |
+| Language | Same as the system | To use HelloShard in another language than your desktop. It changes when HelloShard opens again; **Restart Now** does that for you, and turns the proxy back on if it was on. |
 | Turn on at login | Off | To start the proxy in the background when you log in. |
 | Check for updates | On | Turn it off to stop the daily request to GitHub for the latest version number. |
 | Detailed activity | Off | When tracking down a problem. |
@@ -172,7 +173,9 @@ Its settings are in `~/.var/app/io.github.SpiderX09.HelloShard/config/sniper/`, 
 
 ## Translations
 
-HelloShard follows your desktop's language. It is available in English and German. The German translation has not yet been checked by a native speaker; corrections are welcome in [Issues](https://github.com/SpiderX09/helloshard-linux/issues) or as a pull request.
+HelloShard follows your desktop's language, or the one chosen in **Settings → Language**. It is available in English, German and Russian. The German and Russian translations have not yet been checked by native speakers; corrections are welcome in [Issues](https://github.com/SpiderX09/helloshard-linux/issues) or as a pull request.
+
+The chosen language also applies to GTK's own texts in HelloShard's window. Apps opened through HelloShard keep your desktop's language. The choice is kept in `~/.config/sniper/language.json`.
 
 The activity log and **Copy diagnostics** stay in English, so bug reports read the same for everyone.
 
@@ -184,14 +187,14 @@ python3 packaging/translations.py status          # how much is translated
 python3 packaging/translations.py check           # finds mistakes; the tests run it too
 ```
 
-Keep each `{placeholder}` exactly as it is, and keep the `_` in menu texts such as `_Cancel` before the letter that should be the keyboard shortcut. Texts you leave empty appear in English. To try the app in a language without changing your desktop, run `LANGUAGE=fr python3 src/run_helloshard.py`.
+Keep each `{placeholder}` exactly as it is, and keep the `_` in menu texts such as `_Cancel` before the letter that should be the keyboard shortcut. Also add the language's name, written in that language, to `NAMES` in `src/helloshard/i18n.py`, for the Language setting. Texts you leave empty appear in English. To try the app in a language without changing your desktop, run `LANGUAGE=fr python3 src/run_helloshard.py`.
 
 When you change interface text in the code, run `python3 packaging/translations.py update` to refresh the template and every language file.
 
 ## Making a release
 
 1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps, `CHANGELOG.md` and the releases in `packaging/io.github.SpiderX09.HelloShard.metainfo.xml`.
-2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.7.0 && git push origin v2.7.0`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.8.0 && git push origin v2.8.0`.
 
 GitHub then tests it, builds the package and the Flatpak, publishes the release and updates the apt repository. The repository lives in a release named `apt`, a prerelease that is never marked latest, because networks that block GitHub Pages usually still allow GitHub release downloads. A copy also goes to GitHub Pages for 2.2.0, which pointed there. The repository is signed with the key in the `APT_SIGNING_KEY` secret. Its public half is `packaging/apt/helloshard-archive-keyring.asc`, which the package installs, and the release fails if the two do not match.
 

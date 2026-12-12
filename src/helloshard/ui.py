@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import atexit
 import errno
+import os
 import locale
 import queue
 import re
@@ -21,9 +22,11 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 from helloshard import APP_ID, REPOSITORY, __version__  # noqa: E402
 from helloshard import (  # noqa: E402
     apps, autostart, diagnostics, finder, learned, shaping, skiplist, updates)
+from helloshard import i18n  # noqa: E402
 from helloshard.i18n import _, ngettext  # noqa: E402
 from helloshard.dns import secure_dns_failures, validate_custom_doh_url  # noqa: E402
-from helloshard.linuxprefs import load_custom_doh_url, save_custom_doh_url  # noqa: E402
+from helloshard.linuxprefs import (  # noqa: E402
+    load_custom_doh_url, save_custom_doh_url, save_language)
 from helloshard.linuxproxy import acquire_app_lock  # noqa: E402
 from helloshard.linuxsettings import load_linux_settings, save_linux_settings  # noqa: E402
 from helloshard.logformat import friendly_format  # noqa: E402
@@ -357,6 +360,8 @@ class Window(Adw.ApplicationWindow):
         group = Adw.PreferencesGroup(title=_("App"))
         self.set_login = self._login_row()
         self.set_updates = self._updates_row()
+        self.set_language = self._language_row()
+        group.add(self.set_language)
         group.add(self.set_login)
         group.add(self.set_updates)
         page.add(group)
@@ -390,6 +395,58 @@ class Window(Adw.ApplicationWindow):
                           (self.set_skip_local, "active")):
             row.connect(f"notify::{prop}", lambda *_args: self._settings_edited())
         return page
+
+    # ── Language ─────────────────────────────────────────────────────────────
+    def _language_row(self):
+        self.languages = [""] + i18n.available()
+        names = [_("Same as the system")] + [i18n.NAMES.get(code, code)
+                                              for code in self.languages[1:]]
+        row = Adw.ComboRow(title=_("Language"), model=Gtk.StringList.new(names))
+        self._language_shown = i18n.chosen_language()
+        row.set_selected(self.languages.index(self._language_shown))
+        row.connect("notify::selected", self._on_language)
+        return row
+
+    def _on_language(self, row, *_args):
+        language = self.languages[row.get_selected()]
+        try:
+            save_language(language)
+        except OSError as exc:
+            self._toast(_("Could not save the language: {reason}").format(reason=exc.strerror))
+            return
+        if language == self._language_shown:
+            row.set_subtitle("")
+            return
+        row.set_subtitle(_("Used when HelloShard opens again"))
+        toast = Adw.Toast(title=_("The new language is used when HelloShard opens again"),
+                          button_label=_("Restart Now"), timeout=8)
+        toast.connect("button-clicked", lambda *_args: self.restart_app())
+        self.toasts.add_toast(toast)
+
+    def restart_app(self):
+        """Open HelloShard again, in the chosen language. The proxy is turned
+        off first, so GNOME's settings are put back, and on again after."""
+        if self.state in (STARTING, STOPPING):
+            return
+        turn_on = self.state == ON
+        self._save_settings(quiet=True)
+
+        def again(ok=True):
+            if not ok:
+                self.present()
+                return
+            args = [a for a in sys.orig_argv
+                    if a not in ("--background", "--login", "--turn-on")]
+            if turn_on:
+                args.append("--turn-on")
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os.execv(sys.executable, args)
+
+        if turn_on:
+            self.stop(then=again)
+        else:
+            again()
 
     # ── Sites that skip HelloShard ───────────────────────────────────────────
     def _build_skip_group(self):
@@ -1398,9 +1455,11 @@ class Window(Adw.ApplicationWindow):
 
 
 class HelloShardApp(Adw.Application):
-    def __init__(self, background=False):
+    def __init__(self, background=False, turn_on=False):
         super().__init__(application_id=APP_ID)
         self._background = background      # first activation only
+        self._turn_on = turn_on            # after a restart for a new language
+        i18n.apply_to_toolkit()
         GLib.set_application_name("HelloShard")
         self.window = None
         self.proxy = None
@@ -1461,6 +1520,8 @@ class HelloShardApp(Adw.Application):
             if self._background:
                 self.window.start()
                 return
+            if self._turn_on:
+                self.window.start()
         self.window.present()
         if not self.window.settings["welcomed"]:
             self.window.settings["welcomed"] = True      # show it only once

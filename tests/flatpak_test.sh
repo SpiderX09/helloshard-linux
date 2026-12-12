@@ -67,8 +67,8 @@ step "Its diagnostics name the package and the real system"
 inside 'from helloshard import diagnostics as d; print(d._package(), "|", d._distribution())' \
     | tee /dev/stderr | grep -q "^Flatpak | $(. /etc/os-release && echo "$PRETTY_NAME")$"
 
-step "The interface works inside the sandbox, in English and in German"
-for language in en de; do
+step "The interface works inside the sandbox, in English, German and Russian"
+for language in en de ru; do
     xvfb-run -a flatpak run --env=GSK_RENDERER=cairo \
         --env=HELLOSHARD_TEST_LANGUAGE="$language" \
         --env=HELLOSHARD_TEST_SRC="$CODE" \

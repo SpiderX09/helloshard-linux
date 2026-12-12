@@ -39,7 +39,7 @@ HelloShard runs a small proxy on your own computer that splits that message, so 
 - **Sites that skip HelloShard.** Your bank, your router or a site that misbehaves can open directly, set in Settings or from the Activity list.
 - **Apps that ignore the proxy.** Steam, Discord, VS Code and other apps that skip GNOME's proxy setting get a version in your apps menu that opens them through HelloShard.
 - **Feels native.** GTK 4 and libadwaita, light and dark themes, keyboard shortcuts, and narrow windows.
-- **In your language.** English and German so far. Adding a language takes one file: see [Translations](docs/guide.md#translations).
+- **In your language.** English, German and Russian, following your desktop or chosen in Settings. Adding a language takes one file: see [Translations](docs/guide.md#translations).
 - **No root, no account, no tracking.** It runs as you and keeps its settings on your computer. The only request it makes for itself is a daily update check, which you can turn off.
 
 | Activity | Settings |
@@ -52,10 +52,10 @@ HelloShard needs a GNOME desktop.
 
 ### Ubuntu 24.04 or 26.04
 
-Download `helloshard-linux_2.7.0_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
+Download `helloshard-linux_2.8.0_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
 
 ```sh
-sudo apt install "$HOME/Downloads/helloshard-linux_2.7.0_all.deb"
+sudo apt install "$HOME/Downloads/helloshard-linux_2.8.0_all.deb"
 ```
 
 Open **HelloShard** from your apps and press the power button.
@@ -70,10 +70,10 @@ sudo apt purge helloshard-linux
 
 ### Other distributions: Flatpak
 
-On Fedora, Debian, Linux Mint, Arch and others with GNOME, use the Flatpak. Download `helloshard-linux_2.7.0_x86_64.flatpak` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
+On Fedora, Debian, Linux Mint, Arch and others with GNOME, use the Flatpak. Download `helloshard-linux_2.8.0_x86_64.flatpak` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
 
 ```sh
-flatpak install --user "$HOME/Downloads/helloshard-linux_2.7.0_x86_64.flatpak"
+flatpak install --user "$HOME/Downloads/helloshard-linux_2.8.0_x86_64.flatpak"
 ```
 
 If Flatpak asks where to get the GNOME runtime from, add Flathub first: `flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`. The Flatpak does not update itself yet: the app tells you when a new version is out. Install either the Flatpak or the deb, not both; if both are installed, only one can run at a time.

@@ -3,8 +3,8 @@
 Translations are gettext .po files in helloshard/po/, one per language. They
 are compiled in memory when the app starts, so the same files work from the
 source tree and from the installed package. The language follows the usual
-LANGUAGE, LC_ALL, LC_MESSAGES and LANG variables; anything without a
-translation stays in English.
+LANGUAGE, LC_ALL, LC_MESSAGES and LANG variables, unless a language is chosen
+in Settings; anything without a translation stays in English.
 
 Mark text with _("..."), N_("...") for text translated later, and
 ngettext("one", "many", n) for text that depends on a number. Put changing
@@ -153,9 +153,54 @@ def wanted_languages(environ=os.environ):
     return found
 
 
-def load(environ=os.environ, folder=PO_DIR):
+# Each language's name in itself, for the Language setting.
+NAMES = {"en": "English", "de": "Deutsch", "ru": "Русский"}
+_WAS = "HELLOSHARD_LANGUAGE_WAS"
+
+
+def available(folder=PO_DIR):
+    """Language codes there is a translation for, English first."""
+    return ["en"] + sorted(p.stem for p in folder.glob("*.po"))
+
+
+def chosen_language():
+    """The language chosen in Settings, or "" to follow the system."""
+    try:
+        from helloshard.linuxprefs import load_language
+        language = load_language()
+    except Exception:
+        return ""
+    return language if language in available() else ""
+
+
+def apply_to_toolkit():
+    """Make GTK's own text, such as in its dialogs, follow the chosen
+    language too. Apps started from here get the system's back: see
+    environment_for_others()."""
+    language = chosen_language()
+    if language:
+        # An empty LANGUAGE means the same as none.
+        os.environ.setdefault(_WAS, os.environ.get("LANGUAGE", ""))
+        os.environ["LANGUAGE"] = language
+
+
+def environment_for_others(environ):
+    """`environ` with the system's own language, for apps started from here."""
+    environ = dict(environ)
+    was = environ.pop(_WAS, None)
+    if was is not None:
+        if not was:
+            environ.pop("LANGUAGE", None)
+        else:
+            environ["LANGUAGE"] = was
+    return environ
+
+
+def load(environ=os.environ, folder=PO_DIR, chosen=""):
     """The translation for the user's language, or English."""
-    for language in wanted_languages(environ):
+    if chosen == "en":
+        return _gettext.NullTranslations()
+    for language in ([chosen] if chosen else wanted_languages(environ)):
         path = folder / f"{language}.po"
         if path.exists():
             entries = parse_po(path.read_text(encoding="utf-8"), path.name)
@@ -165,7 +210,7 @@ def load(environ=os.environ, folder=PO_DIR):
 
 def _install():
     try:
-        return load()
+        return load(chosen=chosen_language())
     except (OSError, ValueError, UnicodeDecodeError):
         return _gettext.NullTranslations()     # a broken file must not stop the app
 

@@ -245,6 +245,25 @@ def steps():
     yield from until(lambda: w.state == ui.OFF)
     assert mode() == "'none'"
     assert ignored() == before, (ignored(), before)
+
+    # Language: the choice is saved, and Restart Now opens HelloShard again,
+    # with the proxy back on if it was on.
+    restarted = []
+    ui.os.execv = lambda path, args: restarted.append(args)
+    codes = w.languages
+    other = "de" if ui.i18n.chosen_language() != "de" and _("Settings") != "Einstellungen" \
+        else "ru"
+    w.set_language.set_selected(codes.index(other))
+    assert ui.i18n.chosen_language() == other
+    assert w.set_language.get_subtitle() == _("Used when HelloShard opens again")
+    w.lookup_action("toggle").activate(None)
+    yield from until(lambda: w.state == ui.ON)
+    w.restart_app()
+    yield from until(lambda: restarted)
+    assert w.state == ui.OFF and mode() == "'none'"
+    assert restarted[0][-1] == "--turn-on"
+    w.set_language.set_selected(0)
+    assert ui.i18n.chosen_language() == ""
     w.show_welcome()
     yield 500
 

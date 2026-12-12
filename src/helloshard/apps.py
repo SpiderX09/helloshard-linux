@@ -332,6 +332,8 @@ def open_app(desktop_id, chromium, port, wait=15.0, skip=()):
     if not args:
         return 1
     workdir = info.get_string("Path") or None
-    subprocess.Popen(args, env={**os.environ, **environment(port, skip)}, cwd=workdir,
+    from helloshard.i18n import environment_for_others
+    env = {**environment_for_others(os.environ), **environment(port, skip)}
+    subprocess.Popen(args, env=env, cwd=workdir,
                      start_new_session=True, stdin=subprocess.DEVNULL)
     return 0
