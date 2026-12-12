@@ -76,6 +76,11 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="2.7.0" date="2026-12-12">
+      <description>
+        <p>Sites can skip HelloShard and open directly, such as your bank or a site that does not work through it. Devices on your local network skip it by default.</p>
+      </description>
+    </release>
     <release version="2.6.0" date="2026-12-12">
       <description>
         <p>A new method, Automatic, is the default for new installs. When a site's connection is blocked, it tries the next way of splitting and remembers, for that site, the one that gets through.</p>

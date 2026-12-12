@@ -6,6 +6,20 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.7.0 — 2026-12-12
+
+### New
+
+- **Sites that skip HelloShard.** In Settings, add sites that should open
+  directly, such as your bank or a site that does not work through
+  HelloShard. A name covers its subdomains; addresses and networks work too.
+  You can also add a site from the menu beside its connections in Activity.
+  The list goes into GNOME's own proxy exceptions while the proxy is on, and
+  what was there before is put back when it turns off. Apps opened through
+  HelloShard get it too.
+- **Local network** devices, such as your router, printers and `.local`
+  names, skip HelloShard by default.
+
 ## 2.6.0 — 2026-12-12
 
 ### New

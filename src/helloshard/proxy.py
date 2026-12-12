@@ -252,8 +252,12 @@ def _automatic(client, remote, host, port, frag, log_q, early, connect, track, m
 
 def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None, fallback=False,
                    shape=PIECES,
-                   early=b"", track=None, memory=None):
+                   early=b"", track=None, memory=None, skip=None):
     remote = None
+    # A site on the skip list that still came here: pass it on unsplit.
+    plain = skip is not None and skip(host)
+    if plain:
+        log_q.put(("INFO", f"{host}: skips HelloShard, passed on unchanged"))
     try:
         try:
             remote = connect_remote(host, port, use_doh, log_q, doh_url=doh_url, fallback=fallback)
@@ -269,7 +273,7 @@ def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None, fallb
         except OSError:
             return
 
-        if shape == AUTO:
+        if shape == AUTO and not plain:
             if memory is None:
                 from helloshard.learned import shared
                 memory = shared()
@@ -299,7 +303,7 @@ def handle_connect(client, host, port, use_doh, frag, log_q, doh_url=None, fallb
             first = _read_client_hello(client, early)
             if not first:
                 _shutdown(remote, socket.SHUT_WR)
-            elif is_client_hello(first):
+            elif is_client_hello(first) and not plain:
                 log_q.put(("INFO", f"[frag {frag}B]  {host}:{port}"))
                 size = _first_record_size(first)
                 send_hello(remote, first[:size], shape, frag)
@@ -496,7 +500,7 @@ def _refuse_loop(client, log_q):
 
 def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None, fallback=False,
                   shape=PIECES,
-                  track=None, memory=None):
+                  track=None, memory=None, skip=None):
     """Serve one client connection and refuse loops back to our own port."""
     try:
         raw = b""
@@ -550,7 +554,7 @@ def handle_client(client, use_doh, frag, log_q, listen_port=None, doh_url=None, 
             log_q.put(("INFO", f"CONNECT  {host}:{port}"))
             handle_connect(client, host, port, use_doh, frag, log_q,
                            doh_url=doh_url, fallback=fallback, early=body, track=track,
-                           shape=shape, memory=memory)
+                           shape=shape, memory=memory, skip=skip)
         else:
             target = _http_target(url)
             if target is None:

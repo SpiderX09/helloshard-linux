@@ -133,9 +133,12 @@ def test_an_uninstalled_app_is_reported(launches, monkeypatch):
 
 def test_the_open_option_uses_the_saved_port(monkeypatch):
     seen = []
-    monkeypatch.setattr(apps, "open_app", lambda *args: seen.append(args) or 0)
+    monkeypatch.setattr(apps, "open_app",
+                        lambda *args, skip=(): seen.append((*args, skip)) or 0)
     monkeypatch.setattr("helloshard.linuxsettings.load_linux_settings",
-                        lambda: {"port": 9123})
+                        lambda: {"port": 9123, "skip_local": False})
+    monkeypatch.setattr("helloshard.skiplist.load", lambda: ["mybank.com"])
     assert app.main(["--open", "code.desktop", "--chromium"]) == 0
-    assert seen == [("code.desktop", True, 9123)]
+    assert seen == [("code.desktop", True, 9123,
+                     ["localhost", "127.0.0.0/8", "::1", "mybank.com", "*.mybank.com"])]
     assert app.main(["--open"]) == 2

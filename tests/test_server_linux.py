@@ -17,7 +17,7 @@ def proxy_adapter(monkeypatch):
     calls = []
     monkeypatch.setattr(server_module, "recover_orphaned_proxy", lambda: None)
     monkeypatch.setattr(server_module, "proxy_enable",
-                        lambda addr: calls.append(("enable", addr)) or None)
+                        lambda addr, skip=(): calls.append(("enable", addr)) or None)
     monkeypatch.setattr(server_module, "proxy_restore",
                         lambda: calls.append(("restore",)) or "restored")
     monkeypatch.setattr(server_module, "handle_client",
@@ -43,7 +43,7 @@ def test_start_uses_bound_port_and_stop_restores_proxy(proxy_adapter):
 def test_failed_proxy_apply_closes_listener_and_restores(monkeypatch):
     calls = []
     monkeypatch.setattr(server_module, "proxy_enable",
-                        lambda addr: (_ for _ in ()).throw(OSError("apply failed")))
+                        lambda addr, skip=(): (_ for _ in ()).throw(OSError("apply failed")))
     monkeypatch.setattr(server_module, "proxy_restore",
                         lambda: calls.append("restore") or "already")
     server = ProxyServer()

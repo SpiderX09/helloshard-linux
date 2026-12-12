@@ -44,6 +44,11 @@ app = ui.HelloShardApp()
 failed = True
 
 
+_BEFORE_IGNORE = subprocess.run(
+    ["gsettings", "get", "org.gnome.system.proxy", "ignore-hosts"],
+    capture_output=True, text=True).stdout
+
+
 def mode():
     return subprocess.run(["gsettings", "get", "org.gnome.system.proxy", "mode"],
                           capture_output=True, text=True).stdout.strip()
@@ -197,10 +202,39 @@ def steps():
         w._open_added(ui.apps.added()[0])
         yield from until(lambda: os.path.exists(_OPENED) and os.path.getsize(_OPENED), 20)
         with open(_OPENED) as opened:
-            assert opened.read().endswith(
-                f"|--proxy-server=http://127.0.0.1:{w.running_with.port}")
+            given = opened.read()
+        assert f"|--proxy-server=http://127.0.0.1:{w.running_with.port} " \
+            "--proxy-bypass-list=localhost;127.0.0.0/8;::1;*.local;" in given, given
         w._remove_app(ui.apps.added()[0])
         assert ui.apps.added() == [] and w.app_rows == []
+
+    # Sites that skip HelloShard go into GNOME's exceptions at once.
+    def ignored():
+        return subprocess.run(["gsettings", "get", "org.gnome.system.proxy", "ignore-hosts"],
+                              capture_output=True, text=True).stdout
+    before = _BEFORE_IGNORE
+    assert "'192.168.0.0/16'" in ignored() and "'localhost'" in ignored()
+    assert not w.skip_site("not a site")
+    assert w.skip_site("https://MyBank.example/login")
+    yield from until(lambda: "'*.mybank.example'" in ignored())
+    assert "'mybank.example'" in ignored() and w.skip_sites == ["mybank.example"]
+    assert ui.skiplist.load() == ["mybank.example"]
+    w.set_skip_local.set_active(False)
+    yield from until(lambda: "'192.168.0.0/16'" not in ignored())
+    w.set_skip_local.set_active(True)
+    yield from until(lambda: "'192.168.0.0/16'" in ignored())
+    # From Activity: the site a line is about, and the menu's action.
+    assert w._site_in(ui.LogEntry("CONN", "→  news.example")) == "news.example"
+    assert w._site_in(ui.LogEntry("CONN", "→  news.example:8443")) == "news.example"
+    assert w._site_in(ui.LogEntry("WARNING", "news.example: Name split was blocked, "
+                                             "trying Record split")) == "news.example"
+    assert w._site_in(ui.LogEntry("OK", "Started — listening on port 1")) is None
+    w.lookup_action("skip-site").activate(GLib.Variant("s", "news.example"))
+    yield from until(lambda: "'news.example'" in ignored())
+    w.unskip_site("news.example")
+    w.unskip_site("mybank.example")
+    yield from until(lambda: "mybank" not in ignored() and "news" not in ignored())
+    assert w.skip_rows == []
 
     w._reset_settings()
     assert w.settings["welcomed"] and w.settings["fragment"] == 2
@@ -210,6 +244,7 @@ def steps():
     w._on_toggle()
     yield from until(lambda: w.state == ui.OFF)
     assert mode() == "'none'"
+    assert ignored() == before, (ignored(), before)
     w.show_welcome()
     yield 500
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import errno
 import socket
+import subprocess
 import threading
 import queue
 import time
@@ -12,8 +13,10 @@ from helloshard.proxy import handle_client
 from helloshard.dns import clear_caches, validate_custom_doh_url
 from helloshard.shaping import describe
 from helloshard.linuxproxy import (
-    UnrecordableProxyValue, proxy_enable, proxy_restore, recover_orphaned_proxy,
+    UnrecordableProxyValue, proxy_enable, proxy_restore, proxy_update_skip,
+    recover_orphaned_proxy,
 )
+from helloshard import skiplist
 
 _TRANSIENT_ERRNO = frozenset(
     getattr(errno, name) for name in (
@@ -107,6 +110,7 @@ class ProxyServer:
         self.port     = None
         self.addr     = None
         self.started_at = None       # time.monotonic() of the last Start
+        self.skip     = skiplist.everything((), True)
         self._conns   = _Connections()
         # Serializes every change to the system proxy made on behalf of this
         # server across the UI and accept threads.
@@ -233,8 +237,26 @@ class ProxyServer:
     def _apply_system_proxy(self):
         """Apply the local listener to the current user's GNOME settings."""
         with self._sys_lock:
-            old_a = proxy_enable(self.addr)
+            old_a = proxy_enable(self.addr, self.skip)
             return old_a
+
+    def set_skip(self, entries):
+        """The sites that skip HelloShard, as skiplist.everything() gives
+        them. Applied at once while the proxy is on. False if GNOME's list
+        was changed by something else, and so was left alone."""
+        self.skip = tuple(entries)
+        if not self.has_session:
+            return True
+        with self._sys_lock:
+            try:
+                # The newest list, even if this call was overtaken by another.
+                return proxy_update_skip(self.skip)
+            except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                self.log_q.put(("WARNING", f"Could not update the sites that skip HelloShard: {exc}"))
+                return False
+
+    def skips(self, host):
+        return skiplist.matches(host, self.skip)
 
     def stop(self):
         """End the session, if there is one, and always restore the system
@@ -292,7 +314,7 @@ class ProxyServer:
                 handle_client(client, use_doh, frag, self.log_q,
                               listen_port=self.port, doh_url=doh_url,
                               fallback=fallback, shape=method,
-                              track=track)
+                              track=track, skip=self.skips)
             finally:
                 conns.discard(*mine)
                 conns.finished()
