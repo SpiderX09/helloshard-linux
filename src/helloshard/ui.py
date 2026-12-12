@@ -1624,8 +1624,8 @@ class HelloShardApp(Adw.Application):
             issue_url=f"{REPOSITORY}/issues/new/choose",
             license_type=Gtk.License.MIT_X11,
             developers=["SpiderX09"],
-            comments=_("Splits TLS handshakes into small pieces so connections get "
-                       "past filters that read website names. Not a VPN: it does not "
+            comments=_("Splits the start of each secure connection so it gets past "
+                       "filters that read website names. Not a VPN: it does not "
                        "hide your IP address.\n\nBuilt on Reuzola’s SNIper."),
         )
         # Translators: your names, one per line. Leave empty if unsure.

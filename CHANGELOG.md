@@ -6,6 +6,15 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.9.1 — 2026-12-12
+
+### Fixed
+
+- **About window.** It no longer says HelloShard splits connections into
+  small pieces, which has not been the default since Automatic in 2.6.
+- **Guide.** "What it changes on your computer" lists the Quick Settings
+  toggle's files.
+
 ## 2.9.0 — 2026-12-12
 
 ### New

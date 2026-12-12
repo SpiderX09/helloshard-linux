@@ -872,8 +872,8 @@ msgid "HelloShard Can’t Open"
 msgstr "Не удаётся открыть HelloShard"
 
 #: src/helloshard/ui.py:1627
-msgid "Splits TLS handshakes into small pieces so connections get past filters that read website names. Not a VPN: it does not hide your IP address.\n\nBuilt on Reuzola’s SNIper."
-msgstr "Разделяет рукопожатия TLS на мелкие части, чтобы соединения проходили мимо фильтров, читающих имена сайтов. Это не VPN: он не скрывает ваш IP-адрес.\n\nОснован на SNIper от Reuzola."
+msgid "Splits the start of each secure connection so it gets past filters that read website names. Not a VPN: it does not hide your IP address.\n\nBuilt on Reuzola’s SNIper."
+msgstr "Разделяет начало каждого защищённого соединения, чтобы оно проходило мимо фильтров, читающих имена сайтов. Это не VPN: он не скрывает ваш IP-адрес.\n\nОснован на SNIper от Reuzola."
 
 #: src/helloshard/ui.py:1632
 msgid "translator-credits"

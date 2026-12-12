@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Write the manifest Flathub builds HelloShard from.
+"""Write the Flatpak manifest in the form Flathub would build it from.
 
-It is packaging/flatpak/io.github.SpiderX09.HelloShard.yml with two
-changes: HelloShard's source is a release tag of the GitHub repository
-instead of this folder, and the app knows that Flathub brings its updates.
+HelloShard is not on Flathub. CI writes this only to run Flathub's linter
+on it, as a quality check. It is packaging/flatpak/io.github.SpiderX09.HelloShard.yml
+with two changes: HelloShard's source is a release tag of the GitHub
+repository instead of this folder, and the app would leave updates to Flathub.
 
     python3 packaging/flathub/make-manifest.py v2.8.1 COMMIT > io.github.SpiderX09.HelloShard.yml
-
-HelloShard is not on Flathub. CI uses this only to run Flathub's linter on
-the result, as a quality check.
 """
 from __future__ import annotations
 
