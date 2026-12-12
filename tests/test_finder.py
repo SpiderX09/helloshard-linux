@@ -6,11 +6,12 @@ import socket
 import ssl
 import struct
 import subprocess
+import queue
 import threading
 
 import pytest
 
-from helloshard import finder, proxy, shaping
+from helloshard import finder, learned, proxy, shaping
 
 SITE = "blocked.test"
 
@@ -50,7 +51,7 @@ def test_every_method_keeps_the_handshake_intact(method):
     pieces = shaping.plan(hello, method, 2)
     assert len(pieces) > 1
     joined = b"".join(pieces)
-    if method in (shaping.PIECES, shaping.SPLIT_NAME):
+    if method in (shaping.PIECES, shaping.SPLIT_NAME, shaping.AUTO):
         assert joined == hello
         return
     records = _records(joined)
@@ -111,13 +112,17 @@ def _site(certificate, name=SITE, port=0):
     return listener.getsockname()[1]
 
 
-def _filter(upstream, joins_records, address="127.0.0.1", port=0):
+def _filter(upstream, joins_records, address="127.0.0.1", port=0, silent=False):
     """A filter in front of `upstream` that resets any connection whose
     ClientHello shows the blocked name: in a single TLS record, or, when
-    `joins_records`, anywhere in the handshake. Returns its port."""
+    `joins_records`, anywhere in the handshake; when `silent`, it drops the
+    connection without a word instead. Returns its port."""
     listener = socket.create_server((address, port))
 
     def reset(sock):
+        if silent:
+            held.append(sock)
+            return
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         sock.close()
 
@@ -157,6 +162,7 @@ def _filter(upstream, joins_records, address="127.0.0.1", port=0):
         pump(client, server)
 
     client_bytes = {}
+    held = []
 
     def loop():
         while True:
@@ -254,7 +260,7 @@ def test_the_proxy_uses_the_chosen_method(certificate):
 
         def serve(m=method):
             client, _ = listener.accept()
-            proxy.handle_client(client, False, 2, __import__("queue").Queue(), shape=m)
+            proxy.handle_client(client, False, 2, queue.Queue(), shape=m)
 
         threading.Thread(target=serve, daemon=True).start()
         raw = socket.create_connection(listener.getsockname())
@@ -271,6 +277,116 @@ def test_the_proxy_uses_the_chosen_method(certificate):
         except (OSError, ssl.SSLError):
             passed = False
         assert passed is should_pass, shaping.METHODS[method][0]
+
+
+def _through_proxy(certificate, port, memory, log=None):
+    """One HTTPS request through HelloShard set to Automatic. True if it worked."""
+    listener = socket.create_server(("127.0.0.1", 0))
+    log = log if log is not None else queue.Queue()
+
+    def serve():
+        client, _ = listener.accept()
+        proxy.handle_client(client, False, 2, log, shape=shaping.AUTO, memory=memory)
+
+    threading.Thread(target=serve, daemon=True).start()
+    raw = socket.create_connection(listener.getsockname())
+    raw.sendall(b"CONNECT 127.0.0.1:%d HTTP/1.1\r\n\r\n" % port)
+    reply = b""
+    while not reply.endswith(b"\r\n\r\n"):
+        reply += raw.recv(1)
+    context = ssl.create_default_context(cafile=str(certificate / f"{SITE}.pem"))
+    raw.settimeout(15)
+    try:
+        with context.wrap_socket(raw, server_hostname=SITE) as tls:
+            tls.sendall(b"GET / HTTP/1.1\r\n\r\n")
+            return tls.recv(20).startswith(b"HTTP/1.1 200")
+    except (OSError, ssl.SSLError):
+        return False
+    finally:
+        listener.close()
+
+
+def _messages(log):
+    found = []
+    while not log.empty():
+        found.append(log.get_nowait())
+    return found
+
+
+def test_automatic_finds_and_remembers_the_way_past_a_record_filter(certificate, tmp_path):
+    memory = learned.Learned(tmp_path / "learned.json")
+    gate = _filter(_site(certificate), joins_records=False)
+    log = queue.Queue()
+    assert _through_proxy(certificate, gate, memory, log)
+    lines = _messages(log)
+    assert ("WARNING", "127.0.0.1: Name split was blocked, trying Record split") in lines
+    assert ("INFO", "127.0.0.1: Record split gets through, remembered for this site") in lines
+    assert memory.get("127.0.0.1") == (shaping.RECORDS, 0)
+    # The next connection goes the remembered way straight away.
+    assert _through_proxy(certificate, gate, memory, log)
+    assert not [m for m in _messages(log) if m[0] == "WARNING"]
+    # Kept across restarts.
+    assert learned.Learned(tmp_path / "learned.json").get("127.0.0.1") == (shaping.RECORDS, 0)
+
+
+def test_automatic_gets_past_a_filter_that_stays_silent(certificate, tmp_path, monkeypatch):
+    monkeypatch.setattr(proxy, "REPLY_WAIT", 0.5)
+    memory = learned.Learned(tmp_path / "learned.json")
+    log = queue.Queue()
+    assert _through_proxy(certificate, _filter(_site(certificate), joins_records=False,
+                                               silent=True), memory, log)
+    assert ("WARNING", "127.0.0.1: Name split got no answer, trying Record split") in _messages(log)
+    assert memory.get("127.0.0.1") == (shaping.RECORDS, 0)
+
+
+def test_automatic_leaves_an_open_site_alone(certificate, tmp_path):
+    memory = learned.Learned(tmp_path / "learned.json")
+    log = queue.Queue()
+    assert _through_proxy(certificate, _site(certificate), memory, log)
+    assert not [m for m in _messages(log) if m[0] in ("WARNING", "ERROR")]
+    assert len(memory) == 0 and not (tmp_path / "learned.json").exists()
+
+
+def test_automatic_says_so_when_nothing_gets_through(certificate, tmp_path, monkeypatch):
+    monkeypatch.setattr(proxy, "REPLY_WAIT", 0.5)
+    memory = learned.Learned(tmp_path / "learned.json")
+    log = queue.Queue()
+    assert not _through_proxy(certificate, _filter(_site(certificate), joins_records=True),
+                              memory, log)
+    lines = _messages(log)
+    assert ("ERROR", "No method gets through to 127.0.0.1") in lines
+    assert sum(m[0] == "WARNING" for m in lines) == len(learned.ORDER) - 1
+    assert len(memory) == 0
+
+
+def test_automatic_lets_the_server_speak_first(tmp_path):
+    """SSH and mail servers greet first; Automatic must not wait for the client."""
+    server = socket.create_server(("127.0.0.1", 0))
+
+    def greet():
+        conn, _ = server.accept()
+        conn.sendall(b"SSH-2.0-test\r\n")
+        conn.recv(100)
+        conn.close()
+
+    threading.Thread(target=greet, daemon=True).start()
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def serve():
+        client, _ = listener.accept()
+        proxy.handle_client(client, False, 2, queue.Queue(), shape=shaping.AUTO,
+                            memory=learned.Learned(tmp_path / "l.json"))
+
+    threading.Thread(target=serve, daemon=True).start()
+    raw = socket.create_connection(listener.getsockname())
+    raw.settimeout(5)
+    raw.sendall(b"CONNECT 127.0.0.1:%d HTTP/1.1\r\n\r\n" % server.getsockname()[1])
+    data = b""
+    while b"SSH-2.0" not in data:
+        chunk = raw.recv(100)
+        assert chunk
+        data += chunk
+    raw.close()
 
 
 def test_sites_are_cleaned_up():

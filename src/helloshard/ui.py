@@ -18,7 +18,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from helloshard import APP_ID, REPOSITORY, __version__  # noqa: E402
-from helloshard import apps, autostart, diagnostics, finder, shaping, updates  # noqa: E402
+from helloshard import apps, autostart, diagnostics, finder, learned, shaping, updates  # noqa: E402
 from helloshard.i18n import _, ngettext  # noqa: E402
 from helloshard.dns import secure_dns_failures, validate_custom_doh_url  # noqa: E402
 from helloshard.linuxprefs import load_custom_doh_url, save_custom_doh_url  # noqa: E402
@@ -310,8 +310,14 @@ class Window(Adw.ApplicationWindow):
         self.set_frag.set_title(_("Piece size"))
         self.set_frag.set_subtitle(_("Bytes per piece. Smaller is harder to read, "
                                      "larger is faster"))
+        self.set_learned = Adw.ActionRow(title=_("Remembered sites"))
+        self.forget = Gtk.Button(label=_("Forget"), valign=Gtk.Align.CENTER)
+        self.forget.connect("clicked", self._forget_learned)
+        self.set_learned.add_suffix(self.forget)
+        learned.shared().listen(lambda: GLib.idle_add(self._refresh_learned))
         group.add(finding)
         group.add(self.set_method)
+        group.add(self.set_learned)
         self.set_port = Adw.SpinRow.new_with_range(PORT_MIN, PORT_MAX, 1)
         self.set_port.set_title(_("Port"))
         self.set_port.set_subtitle(_("Change only if another app already uses it"))
@@ -704,7 +710,12 @@ class Window(Adw.ApplicationWindow):
                                   "is split.")),
                     "found": (_("Found a way through"), ""),
                 }[kind]
-                if kind == "found":
+                if kind == "found" and self.settings["method"] == shaping.AUTO:
+                    learned.shared().worked(name, best.method, best.frag)
+                    text = _("Automatic now uses “{method}” for {site}. Restart your "
+                             "browser if the site still does not open.").format(
+                        method=best.label, site=name)
+                elif kind == "found":
                     current = shaping.key(self.settings["method"],
                                           self.settings["fragment"])
                     if any(a.ok and shaping.key(a.method, a.frag) == current
@@ -857,6 +868,20 @@ class Window(Adw.ApplicationWindow):
             return str(exc)
         return None
 
+    def _refresh_learned(self):
+        count = len(learned.shared())
+        self.set_learned.set_subtitle(
+            ngettext("{count} site needs a method other than Name split",
+                     "{count} sites need a method other than Name split", count).format(
+                count=count) if count
+            else _("None yet. Sites that need another method are kept on this computer"))
+        self.forget.set_sensitive(bool(count))
+        return False
+
+    def _forget_learned(self, *_args):
+        learned.shared().forget_all()
+        self._toast(_("Remembered sites forgotten"))
+
     def _session_settings(self):
         """The settings a session depends on; verbose applies immediately."""
         secure = not self.settings["no_doh"]
@@ -871,8 +896,10 @@ class Window(Adw.ApplicationWindow):
         self.set_url.set_sensitive(secure)
         self.set_fallback.set_sensitive(secure and not self.doh_url)
         method = self.settings["method"]
-        self.set_frag.set_visible(method in shaping.USES_PIECE_SIZE)
+        self.set_frag.set_visible(method in shaping.SHOWS_PIECE_SIZE)
         self.set_method.set_subtitle(shaping.explanation(method))
+        self.set_learned.set_visible(method == shaping.AUTO)
+        self._refresh_learned()
         for widget in (self.set_url, self.url_note):
             (widget.add_css_class if error else widget.remove_css_class)("error")
         (self.url_note.remove_css_class if error
@@ -1196,7 +1223,8 @@ class Window(Adw.ApplicationWindow):
                    f"libadwaita {Adw.VERSION_S}")
         self.get_clipboard().set(diagnostics.report(
             self.settings, bool(self.doh_url), self.state == ON,
-            self.proxy.connections[1], self.problems_seen, toolkit))
+            self.proxy.connections[1], self.problems_seen, toolkit,
+            len(learned.shared())))
         self._toast(_("Diagnostics copied"))
 
     def _on_find(self):

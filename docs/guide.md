@@ -17,8 +17,8 @@ Press the power button to turn the proxy on, and press it again to turn it off. 
 
 | Setting | Default | When to change it |
 | --- | --- | --- |
-| Method | Small pieces | Use **Find what works** to pick one for you. See [Methods](#methods). |
-| Piece size | 2 bytes | For the methods that send small pieces. Smaller is harder to read, larger is faster. |
+| Method | Automatic | To always use one method. See [Methods](#methods). Before 2.6 the default was Small pieces; your choice is kept on upgrade. |
+| Piece size | 2 bytes | For the methods that send small pieces, including Automatic when it falls back to them. Smaller is harder to read, larger is faster. |
 | Port | 8881 | Only if another app already uses it. |
 | Secure DNS | On | Turn it off to use your system's DNS. |
 | Allow ordinary DNS as a backup | Off | If sites stop loading because your network blocks secure DNS. Your network can then read and alter lookups. |
@@ -39,10 +39,21 @@ Each method changes only how the start of a connection is sent. The site receive
 | Name split | Cuts the message in two places through the site's name. | Fastest |
 | Record split | Divides the site's name between two TLS records. Gets past filters that join packets back together but read one record at a time. | Fast |
 | Record split + pieces | Both. | Slowest |
+| Automatic | Starts with Name split, and moves on to the next method on a site that blocks it. | Fast |
+
+#### Automatic
+
+With **Automatic**, HelloShard sends each new connection the way it last worked for that site, Name split if it knows of none. If the site resets the connection, answers with anything but the start of a secure connection, or stays silent for 6 seconds, HelloShard opens a fresh connection and tries Record split, then Small pieces, then Record split + pieces. Your browser waits a little longer, and sees nothing else.
+
+The method that gets through is remembered for that site, so its next connections go straight through. When nothing gets through, Activity says so; the site is probably blocked in a way that splitting cannot help (see [Limits](#limits)).
+
+Only sites that need something other than Name split are remembered, up to 1,000, in `~/.local/state/sniper/learned-methods.json`. The list never leaves your computer. **Copy diagnostics** includes how many sites it holds, never which ones. **Settings → Remembered sites → Forget** empties it.
+
+A slow site can make Automatic move on when it did not need to. That costs a moment, and the method it then remembers still works.
 
 ### Find what works
 
-Press **Site Still Blocked?** on Home, or **Find what works** in Settings, and enter the blocked site. HelloShard connects to the site once with each method, the way your browser would, and counts a method as working only when the real site answers with a valid certificate. It then says which is fastest and offers to switch to it.
+Press **Site Still Blocked?** on Home, or **Find what works** in Settings, and enter the blocked site. HelloShard connects to the site once with each method, the way your browser would, and counts a method as working only when the real site answers with a valid certificate. It then says which is fastest. With Automatic, HelloShard remembers that method for the site; with any other method, it offers to switch to it.
 
 It also tries the site the way your browser would without HelloShard, using your network's own DNS (**Without HelloShard**), and with HelloShard's secure DNS but no splitting (**Secure DNS only**). So it can tell you when the site is not blocked at all, when only your network's DNS blocks it (secure DNS alone is then enough), when its address is blocked (no method can help), or when the network answers in the site's place. The test uses your DNS settings and sends nothing anywhere else.
 
@@ -112,7 +123,7 @@ Your settings:
 | --- | --- |
 | `~/.config/sniper/` | Your settings |
 | `~/.config/autostart/` | The login entry, `io.github.SpiderX09.HelloShard.Login.desktop`, if **Turn on at login** is on |
-| `~/.local/state/sniper/` | Proxy values to restore |
+| `~/.local/state/sniper/` | Proxy values to restore, and the sites Automatic remembers |
 
 The folder names come from the app's earlier name. They stay the same so that upgrades keep your settings.
 
@@ -138,6 +149,7 @@ Its settings are in `~/.var/app/io.github.SpiderX09.HelloShard/config/sniper/`, 
 | `src/helloshard/dns.py` | Name lookups and caching |
 | `src/helloshard/autostart.py`, `updates.py`, `diagnostics.py` | Turn on at login, update check, bug report details |
 | `src/helloshard/apps.py` | Opening apps that ignore the proxy through HelloShard |
+| `src/helloshard/learned.py` | The sites Automatic remembers |
 | `src/helloshard/linuxproxy.py` | Reading and restoring GNOME proxy settings |
 | `src/helloshard/i18n.py`, `po/` | Translations |
 | `packaging/` | The Debian package, icons, desktop entry and app description (metainfo) |
@@ -167,7 +179,7 @@ When you change interface text in the code, run `python3 packaging/translations.
 ## Making a release
 
 1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps, `CHANGELOG.md` and the releases in `packaging/io.github.SpiderX09.HelloShard.metainfo.xml`.
-2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.5.0 && git push origin v2.5.0`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.6.0 && git push origin v2.6.0`.
 
 GitHub then tests it, builds the package and the Flatpak, publishes the release and updates the apt repository. The repository lives in a release named `apt`, a prerelease that is never marked latest, because networks that block GitHub Pages usually still allow GitHub release downloads. A copy also goes to GitHub Pages for 2.2.0, which pointed there. The repository is signed with the key in the `APT_SIGNING_KEY` secret. Its public half is `packaging/apt/helloshard-archive-keyring.asc`, which the package installs, and the release fails if the two do not match.
 

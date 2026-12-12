@@ -31,7 +31,8 @@ HelloShard runs a small proxy on your own computer that splits that message, so 
 ## Features
 
 - **One button.** Turns the proxy on for your whole GNOME session, and puts your old settings back when you turn it off, log out, or recover from a crash.
-- **Find what works.** Enter a blocked site and HelloShard tries each way of splitting, then offers the one that gets through.
+- **Find what works.** Enter a blocked site and HelloShard tries each way of splitting, then tells you which one gets through.
+- **Automatic.** When a site's connection is blocked, HelloShard quietly tries the next way of splitting, and remembers for that site the one that gets through.
 - **Four ways to split.** From cutting the name in half, the fastest, to dividing it between TLS records for filters that join pieces back together.
 - **Secure DNS.** Encrypted lookups that move to another server when one is blocked. They never fall back to ordinary DNS unless you allow it. You can also use your own resolver, such as NextDNS.
 - **Live activity.** See and search every connection as it happens.
@@ -50,10 +51,10 @@ HelloShard needs a GNOME desktop.
 
 ### Ubuntu 24.04 or 26.04
 
-Download `helloshard-linux_2.5.0_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
+Download `helloshard-linux_2.6.0_all.deb` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
 
 ```sh
-sudo apt install "$HOME/Downloads/helloshard-linux_2.5.0_all.deb"
+sudo apt install "$HOME/Downloads/helloshard-linux_2.6.0_all.deb"
 ```
 
 Open **HelloShard** from your apps and press the power button.
@@ -68,10 +69,10 @@ sudo apt purge helloshard-linux
 
 ### Other distributions: Flatpak
 
-On Fedora, Debian, Linux Mint, Arch and others with GNOME, use the Flatpak. Download `helloshard-linux_2.5.0_x86_64.flatpak` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
+On Fedora, Debian, Linux Mint, Arch and others with GNOME, use the Flatpak. Download `helloshard-linux_2.6.0_x86_64.flatpak` from [Releases](https://github.com/SpiderX09/helloshard-linux/releases/latest), then run:
 
 ```sh
-flatpak install --user "$HOME/Downloads/helloshard-linux_2.5.0_x86_64.flatpak"
+flatpak install --user "$HOME/Downloads/helloshard-linux_2.6.0_x86_64.flatpak"
 ```
 
 If Flatpak asks where to get the GNOME runtime from, add Flathub first: `flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo`. The Flatpak does not update itself yet: the app tells you when a new version is out. Install either the Flatpak or the deb, not both; if both are installed, only one can run at a time.

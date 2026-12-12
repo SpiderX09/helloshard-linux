@@ -13,7 +13,7 @@ _FIELDS = {
     "dns_fallback": (False, 0, 1),     # ordinary DNS when secure DNS fails
     "check_updates": (True, 0, 1),
     "welcomed": (False, 0, 1),
-    "method": (0, 0, 3),               # see helloshard.shaping.METHODS
+    "method": (4, 0, 4),               # see helloshard.shaping.METHODS; 4 is Automatic
 }
 
 

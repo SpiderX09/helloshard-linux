@@ -11,7 +11,7 @@ import time
 
 from helloshard.i18n import N_, _, ngettext
 
-PIECES, SPLIT_NAME, RECORDS, RECORDS_PIECES = range(4)
+PIECES, SPLIT_NAME, RECORDS, RECORDS_PIECES, AUTO = range(5)
 
 # (title, description), indexed by method number. The order is stored in
 # settings, so new methods go at the end.
@@ -22,10 +22,14 @@ METHODS = (
     (N_("Record split"), N_("Divides the site's name between two TLS records. Gets past "
                             "filters that join pieces back together")),
     (N_("Record split + pieces"), N_("Both at once. Most thorough, slowest")),
+    (N_("Automatic"), N_("Tries each method on a site that is blocked, and remembers "
+                         "the one that gets through")),
 )
 
 # Methods that use the piece size.
 USES_PIECE_SIZE = (PIECES, RECORDS_PIECES)
+# Methods that show the piece size setting: Automatic may fall back to pieces.
+SHOWS_PIECE_SIZE = USES_PIECE_SIZE + (AUTO,)
 
 
 def title(method):
@@ -96,6 +100,9 @@ def _records(record, cut):
 
 def plan(record, method, frag):
     """The writes for one complete ClientHello record."""
+    if method == AUTO:
+        # Callers try each real method themselves; on its own, the first.
+        method = SPLIT_NAME
     sni = find_sni(record)
     if method == PIECES or sni is None:
         return _pieces(record, frag)
