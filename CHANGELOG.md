@@ -6,6 +6,21 @@ for its history. The Linux application has been rebranded from SNIper to
 HelloShard; saved preferences and proxy recovery files retain their old paths
 to keep existing installations working.
 
+## 2.5.0 — 2026-12-12
+
+### New
+
+- **Open apps that ignore the proxy through HelloShard.** Steam, Discord,
+  VS Code and other apps that skip GNOME's proxy setting stayed blocked even
+  with the proxy on. In Settings, under **Apps That Ignore the Proxy**, add
+  an app to get a version of it in your apps menu, such as "Discord
+  (HelloShard)". It turns the proxy on if needed and starts the app with the
+  proxy handed to it directly, including Chromium's own option for apps built
+  on Chromium or Electron. Close the app first if it is already open. Not
+  available in the Flatpak, whose sandbox cannot add menu entries.
+- **Find What Works** now mentions this when a site works in your browser but
+  not in another app.
+
 ## 2.4.1 — 2026-12-12
 
 ### Fixed

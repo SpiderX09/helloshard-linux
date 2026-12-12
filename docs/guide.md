@@ -46,6 +46,19 @@ Press **Site Still Blocked?** on Home, or **Find what works** in Settings, and e
 
 It also tries the site the way your browser would without HelloShard, using your network's own DNS (**Without HelloShard**), and with HelloShard's secure DNS but no splitting (**Secure DNS only**). So it can tell you when the site is not blocked at all, when only your network's DNS blocks it (secure DNS alone is then enough), when its address is blocked (no method can help), or when the network answers in the site's place. The test uses your DNS settings and sends nothing anywhere else.
 
+### Apps that ignore the proxy
+
+HelloShard points GNOME's proxy setting at itself, and most browsers follow that setting. Some apps do not: Steam, Discord, Spotify, VS Code, many other apps built on Electron, and command-line tools. They connect directly, and stay blocked even while the proxy is on.
+
+In **Settings → Apps That Ignore the Proxy**, choose **Add App…** and pick the app. HelloShard adds a version of it to your apps menu, such as "Discord (HelloShard)". Opening that version turns the proxy on if it is off, then starts the app with the proxy handed to it directly:
+
+- in the standard proxy variables (`http_proxy`, `https_proxy` and their upper-case spellings), which most command-line tools and many other programs read;
+- and for apps built on Chromium or Electron, which ignore those, as `--proxy-server`. HelloShard spots these apps by the files Chromium installs next to them; the **Use the Chromium proxy option** switch under each app overrides that guess.
+
+Close the app before opening its HelloShard version: apps such as Steam, Discord and VS Code allow only one copy, and a second start only hands over to the copy already open, without the proxy. Some apps ignore both ways of being given a proxy; HelloShard cannot help those.
+
+The menu entries live in `~/.local/share/applications/` as `io.github.SpiderX09.HelloShard.Open.*.desktop`. Removing an app in Settings deletes its entry. This is not available in the Flatpak, whose sandbox can neither add menu entries nor start other apps.
+
 ### How names are looked up
 
 With secure DNS on, HelloShard tries its built-in DNS-over-HTTPS servers in turn. If all of them fail, the site does not load. It uses ordinary DNS, which your network can read and alter, only if you turn on **Allow ordinary DNS as a backup**.
@@ -124,6 +137,7 @@ Its settings are in `~/.var/app/io.github.SpiderX09.HelloShard/config/sniper/`, 
 | `src/helloshard/finder.py` | Find what works: testing each method against a site |
 | `src/helloshard/dns.py` | Name lookups and caching |
 | `src/helloshard/autostart.py`, `updates.py`, `diagnostics.py` | Turn on at login, update check, bug report details |
+| `src/helloshard/apps.py` | Opening apps that ignore the proxy through HelloShard |
 | `src/helloshard/linuxproxy.py` | Reading and restoring GNOME proxy settings |
 | `src/helloshard/i18n.py`, `po/` | Translations |
 | `packaging/` | The Debian package, icons, desktop entry and app description (metainfo) |
@@ -153,7 +167,7 @@ When you change interface text in the code, run `python3 packaging/translations.
 ## Making a release
 
 1. Set the new version in `src/helloshard/__init__.py`, `packaging/debian/control`, the README's install steps, `CHANGELOG.md` and the releases in `packaging/io.github.SpiderX09.HelloShard.metainfo.xml`.
-2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.4.1 && git push origin v2.4.1`.
+2. Once the change is on `main` and its tests pass, push a tag: `git tag v2.5.0 && git push origin v2.5.0`.
 
 GitHub then tests it, builds the package and the Flatpak, publishes the release and updates the apt repository. The repository lives in a release named `apt`, a prerelease that is never marked latest, because networks that block GitHub Pages usually still allow GitHub release downloads. A copy also goes to GitHub Pages for 2.2.0, which pointed there. The repository is signed with the key in the `APT_SIGNING_KEY` secret. Its public half is `packaging/apt/helloshard-archive-keyring.asc`, which the package installs, and the release fails if the two do not match.
 

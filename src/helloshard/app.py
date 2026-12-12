@@ -22,6 +22,20 @@ def _recover():
     return 0
 
 
+def _open(args):
+    """``--open APP.desktop [--chromium]``: an app's HelloShard launcher."""
+    from helloshard import apps
+    from helloshard.linuxsettings import load_linux_settings
+    from helloshard.settings import default_settings
+
+    rest = args[args.index("--open") + 1:]
+    if not rest or rest[0].startswith("--"):
+        print("helloshard: --open needs an app, such as discord.desktop", file=sys.stderr)
+        return 2
+    port = (load_linux_settings() or default_settings())["port"]
+    return apps.open_app(rest[0], "--chromium" in rest, port)
+
+
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
     if "--version" in args:
@@ -29,6 +43,8 @@ def main(argv=None):
         return 0
     if "--recover" in args:
         return _recover()
+    if "--open" in args:
+        return _open(args)
     background = "--background" in args
     if "--login" in args:
         # The Flatpak's single login entry; see autostart.py.
